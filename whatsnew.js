@@ -1,4 +1,5 @@
 window.PULSEGRID_WHATS_NEW = {
+  "1.2.8": {"ar": ["علامة إغلاق فوق في ما الجديد عشان تقفل من غير ما تنزل لتحت"], "en": ["Close mark at the top of What's new"]},
   "1.2.7": {"ar": ["تصليح خطأ كان بيوقف البرنامج عن الفتح"], "en": ["Fixed a startup error"]},
   "1.2.6": {"ar": ["تصليح تحميل ملفات البرنامج عشان النسخة الجديدة تظهر على طول من غير نسخ قديمة محفوظة في المتصفح"], "en": ["Fixed app file loading so new versions show immediately without stale browser copies"]},
   "1.2.5": {
