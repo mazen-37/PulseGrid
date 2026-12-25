@@ -179,7 +179,7 @@ h1,h2{letter-spacing:.1px}
       <button class="quit" id="aboutBtn"><span id="aboutBtnLabel">حول البرنامج</span></button>
       <button class="quit" id="pinBtn"><span id="pinBtnLabel">رقم سري للبرنامج</span></button>
       <button class="quit" id="installBtn"><span id="installBtnLabel">ثبته على الجهاز</span></button>
-      <button class="btn primary" id="updateBtn" style="width:100%"><span>تحديث البرنامج</span></button>
+      <button class="btn primary" id="updateBtn" style="width:100%"><span id="updateBtnLabel">تحديث البرنامج</span></button>
       <button class="quit" id="quitBtn"><span id="quitLabel">إغلاق البرنامج</span></button>
       <div class="credit"><bdi>By Mazen الفنان</bdi></div>
     </div>
@@ -196,9 +196,9 @@ h1,h2{letter-spacing:.1px}
 </div>
 <div id="modalRoot"></div>
 
-<script src="/qrcode.js?v=1.2.6"></script>
-<script src="/whatsnew.js?v=1.2.6"></script>
-<script src="/feedback.js?v=1.2.6"></script>
+<script src="/qrcode.js?v=1.2.7"></script>
+<script src="/whatsnew.js?v=1.2.7"></script>
+<script src="/feedback.js?v=1.2.7"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -450,11 +450,11 @@ function renderChrome(){
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   $("brandSub").textContent = t().brandSub;
   $("quitLabel").textContent = t().quit;
-  $("whatsNewBtnLabel").textContent = L("ما الجديد","What's new");
-  $("aboutBtnLabel").textContent = L("حول البرنامج","About");
-  $("pinBtnLabel").textContent = L("رقم سري للبرنامج","App PIN");
-  $("installBtnLabel").textContent = L("ثبته على الجهاز","Install on this device");
-  $("updateBtnLabel").textContent = L("تحديث البرنامج","Update app");
+  if($("whatsNewBtnLabel")) $("whatsNewBtnLabel").textContent = L("ما الجديد","What's new");
+  if($("aboutBtnLabel")) $("aboutBtnLabel").textContent = L("حول البرنامج","About");
+  if($("pinBtnLabel")) $("pinBtnLabel").textContent = L("رقم سري للبرنامج","App PIN");
+  if($("installBtnLabel")) $("installBtnLabel").textContent = L("ثبته على الجهاز","Install on this device");
+  if($("updateBtnLabel")) $("updateBtnLabel").textContent = L("تحديث البرنامج","Update app");
   $("langAr").classList.toggle("active", lang === "ar");
   $("langEn").classList.toggle("active", lang === "en");
   $("nav").innerHTML = Object.keys(t().nav).map(key =>
