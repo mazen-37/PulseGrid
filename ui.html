@@ -184,6 +184,7 @@ canvas.chart{width:100%;height:190px;display:block}
 <div id="modalRoot"></div>
 
 <script src="/qrcode.js"></script>
+<script src="/whatsnew.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -1654,18 +1655,7 @@ async function boot(){
   await loadRouters();
   render();
 }
-const WHATS_NEW = {
-  "1.1.1": ["زر تحديث البرنامج بقى فوق كمان، وزر تحديث البيانات اتسمى باسمه عشان ما يتلخبطوش"],
-  "1.1.0": ["جدولة الواي فاي بقت أوضح، من ساعة لساعة أو كل يوم الساعة كذا مع اختيار الأيام",
-    "مكان الجدولة والتنبيهات والنسخة الاحتياطية اتنظم وبقى كل حاجة في قسمها",
-    "رقم الإصدار بقى باين فوق جنب اسم البرنامج",
-    "صفحة حول البرنامج فيها الإصدار وما الجديد",
-    "تنبيه وتأكيد قبل أي تحديث مع شرح اللي جاي فيه"],
-  "1.0.3": ["رقم الإصدار بقى يبان في البرنامج"],
-  "1.0.2": ["باسورد الواي فاي الحالي بيبان مخفي مع زر إظهار وبيتحفظ مشفر"],
-  "1.0.1": ["تنبيه جوه البرنامج لما ينزل تحديث جديد"],
-  "1.0.0": ["أول نسخة، تحكم كامل في الراوتر وتثبيت على الجهاز وتحديث من جوه البرنامج"]
-};
+const WHATS_NEW = window.PULSEGRID_WHATS_NEW || {};
 function whatsNewHTML(version){
   const items = WHATS_NEW[version] || [];
   if(!items.length) return "";
