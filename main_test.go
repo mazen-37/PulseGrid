@@ -498,6 +498,29 @@ func TestEveryControlThroughApp(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("models %d", code)
 	}
+	// The UI reads this as a bare array; a wrapped object once made every
+	// model look unsupported and disabled Connect.
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/api/models", nil)
+	req.Header.Set("X-PulseGrid", "1")
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("models request: %v", err)
+	}
+	var modelList []modelInfo
+	_ = json.NewDecoder(resp.Body).Decode(&modelList)
+	resp.Body.Close()
+	found := false
+	for _, m := range modelList {
+		if m.Model == "Huawei HG8145V5" && m.Supported {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("Huawei HG8145V5 missing or unsupported in /api/models bare array")
+	}
 	mustOK("/api/logout", `{}`)
 	// Bad input must fail cleanly, not crash or pretend to work.
 	mustOK("/api/login", fmt.Sprintf(`{"routerId":%q,"password":"right"}`, profile.ID))
@@ -780,5 +803,14 @@ func TestVaultAndPINs(t *testing.T) {
 	}
 	if code := call("/api/pin-unlock", `{"pin":"4321"}`); code != 200 {
 		t.Fatalf("app unlock %d", code)
+	}
+}
+
+func TestModelNameWithoutBrandStillSupported(t *testing.T) {
+	if !modelSupported("HG8145V5") || !modelSupported("huawei hg8145v5") {
+		t.Fatal("HG8145V5 must be supported with or without the brand word")
+	}
+	if modelSupported("ZTE ZXHN F660") {
+		t.Fatal("unsupported model reported supported")
 	}
 }
