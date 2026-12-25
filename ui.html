@@ -125,6 +125,9 @@ canvas.chart{width:100%;height:190px;display:block}
 .speed-row strong{font-size:27px;font-weight:650;font-variant-numeric:tabular-nums}
 .speed-row strong em{font-style:normal;font-size:14px;color:var(--muted);font-weight:500}
 
+.modal-x{position:absolute;top:10px;inset-inline-end:10px;background:none;border:0;color:var(--muted);font-size:20px;line-height:1;padding:6px;cursor:pointer}
+.modal-x:hover{color:var(--text)}
+.modal{position:relative}
 .modal-back{position:fixed;inset:0;background:rgba(5,8,12,.72);display:grid;place-items:center;padding:20px;z-index:20}
 .modal{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;width:min(430px,100%)}
 .modal h2{margin:0 0 6px;font-size:19px}
@@ -196,9 +199,9 @@ h1,h2{letter-spacing:.1px}
 </div>
 <div id="modalRoot"></div>
 
-<script src="/qrcode.js?v=1.2.7"></script>
-<script src="/whatsnew.js?v=1.2.7"></script>
-<script src="/feedback.js?v=1.2.7"></script>
+<script src="/qrcode.js?v=1.2.8"></script>
+<script src="/whatsnew.js?v=1.2.8"></script>
+<script src="/feedback.js?v=1.2.8"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -1709,6 +1712,7 @@ function openWhatsNew(){
   const versions = Object.keys(WHATS_NEW);
   $("modalRoot").innerHTML = `
     <div class="modal-back"><div class="modal" style="max-height:85vh;overflow:auto">
+      <button type="button" class="modal-x" id="whatsNewX" aria-label="Close">×</button>
       <h2>${esc(L("ما الجديد","What's new"))}</h2>
       ${versions.map(v => whatsNewHTML(v)).join("")}
       <div class="row form-actions">
@@ -1716,6 +1720,7 @@ function openWhatsNew(){
       </div>
     </div></div>`;
   $("whatsNewClose").addEventListener("click", closeModal);
+  $("whatsNewX").addEventListener("click", closeModal);
 }
 $("whatsNewBtn").addEventListener("click", openWhatsNew);
 $("quitBtn").addEventListener("click", async () => {
