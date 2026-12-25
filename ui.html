@@ -155,7 +155,7 @@ canvas.chart{width:100%;height:190px;display:block}
       <div class="mark">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2fbf8f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>
       </div>
-      <div><b>PulseGrid</b><span id="brandSub">نبض الشبكة</span></div>
+      <div><b>PulseGrid <span id="versionLabel" style="color:var(--accent);font-size:12px"></span></b><span id="brandSub">نبض الشبكة</span></div>
     </div>
     <nav class="nav" id="nav"></nav>
     <div class="side-foot">
@@ -163,11 +163,12 @@ canvas.chart{width:100%;height:190px;display:block}
         <button id="langAr">العربية</button>
         <button id="langEn">English</button>
       </div>
+      <button class="quit" id="aboutBtn"><span>حول البرنامج</span></button>
       <button class="quit" id="pinBtn"><span>رقم سري للبرنامج</span></button>
       <button class="quit" id="installBtn"><span>ثبته على الجهاز</span></button>
       <button class="quit" id="updateBtn"><span>دور على تحديث</span></button>
       <button class="quit" id="quitBtn"><span id="quitLabel">إغلاق البرنامج</span></button>
-      <div class="credit"><bdi>By Mazen الفنان</bdi> · <span id="versionLabel"></span></div>
+      <div class="credit"><bdi>By Mazen الفنان</bdi></div>
     </div>
   </aside>
   <main class="main">
@@ -1070,32 +1071,73 @@ function usagePanel(){
   </section>`;
 }
 
+function timeText(value){
+  if(!value) return "";
+  let [h, m] = value.split(":").map(Number);
+  const suffix = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return h + ":" + String(m).padStart(2, "0") + " " + suffix;
+}
+function scheduleText(sc){
+  if(sc.mode === "daily")
+    return (sc.action === "off" ? L("يقفل","Turns off") : L("يفتح","Turns on")) + " " +
+      L("الساعة","at") + " " + timeText(sc.at) + " · " + daysText(sc.days);
+  return L("من","From") + " " + timeText(sc.off) + " " + L("لحد","to") + " " + timeText(sc.on) +
+    " " + L("مقفول","off") + " · " + daysText(sc.days);
+}
 function extraPanel(){
   const caps = status.capabilities || {};
   const schedules = store("pulsegrid-wifi-schedules", []);
   const notifyOn = localStorage.getItem("pulsegrid-notify") === "1";
   return `<section class="panel">
-    <h2>${esc(L("جدولة الواي فاي والتنبيهات والنسخة الاحتياطية","Wi-Fi schedule, notifications and backup"))}</h2>
-    <p class="hint">${esc(L("الجدولة بتشتغل وانت فاتح البرنامج ومتصل بالراوتر","Schedules run while the app is open and connected"))}</p>
-    ${schedules.map((sc, i) => `<div class="net-row"><div class="grow"><b>${esc(sc.ssid)}</b>
-      <span>${esc(L("يقفل","Off"))} ${esc(sc.off)} · ${esc(L("يفتح","On"))} ${esc(sc.on)} · ${esc(daysText(sc.days))}</span></div>
-      <button class="btn ghost small" data-del-schedule="${i}">${esc(L("احذف","Delete"))}</button></div>`).join("")}
-    <form id="scheduleForm" class="grid-form">
-      <label>${esc(L("الشبكة","Network"))}<select id="scNetwork">${status.networks.map(n =>
-        `<option value="${esc(n.domain)}" data-ssid="${esc(n.ssid)}">${esc(n.ssid)}</option>`).join("")}</select></label>
-      <label>${esc(L("يقفل الساعة","Turn off at"))}<input id="scOff" type="time" value="23:00" required></label>
-      <label>${esc(L("يفتح الساعة","Turn on at"))}<input id="scOn" type="time" value="07:00" required></label>
-      <button class="btn primary" type="submit">${esc(L("ضيف الجدولة","Add schedule"))}</button>
+    <h2>${esc(L("جدولة الواي فاي","Wi-Fi schedule"))}</h2>
+    <p class="hint">${esc(L("اختار الشبكة والأيام، والجدولة بتشتغل وانت فاتح البرنامج ومتصل بالراوتر","Pick the network and days. Schedules run while the app is open and connected"))}</p>
+    ${schedules.length ? schedules.map((sc, i) => `<div class="net-row"><div class="grow"><b>${esc(sc.ssid)}</b>
+      <span>${esc(scheduleText(sc))}</span></div>
+      <button class="btn ghost small" data-del-schedule="${i}">${esc(L("احذف","Delete"))}</button></div>`).join("")
+      : `<div class="empty">${esc(L("لسه ما فيش جدولة، ضيف أول واحدة تحت","No schedule yet, add your first one below"))}</div>`}
+    <form id="scheduleForm">
+      <div class="grid-form">
+        <label>${esc(L("الشبكة","Network"))}<select id="scNetwork">${status.networks.map(n =>
+          `<option value="${esc(n.domain)}" data-ssid="${esc(n.ssid)}">${esc(n.ssid)}</option>`).join("")}</select></label>
+        <label>${esc(L("نوع الجدولة","Schedule type"))}<select id="scMode">
+          <option value="range">${esc(L("من ساعة لساعة مقفول","Off from one time to another"))}</option>
+          <option value="daily">${esc(L("كل يوم الساعة كذا","Every day at a set time"))}</option>
+        </select></label>
+      </div>
+      <div class="grid-form" id="scRangeFields">
+        <label>${esc(L("يقفل من الساعة","Turn off from"))}<input id="scOff" type="time" value="23:00"></label>
+        <label>${esc(L("يفتح تاني الساعة","Turn back on at"))}<input id="scOn" type="time" value="07:00"></label>
+      </div>
+      <div class="grid-form" id="scDailyFields" style="display:none">
+        <label>${esc(L("يعمل إيه","Action"))}<select id="scAction">
+          <option value="off">${esc(L("يقفل الواي فاي","Turn Wi-Fi off"))}</option>
+          <option value="on">${esc(L("يفتح الواي فاي","Turn Wi-Fi on"))}</option>
+        </select></label>
+        <label>${esc(L("الساعة","At"))}<input id="scAt" type="time" value="23:00"></label>
+      </div>
+      <label style="display:block;margin:10px 0 6px">${esc(L("الأيام","Days"))}</label>
+      ${daysPicker("scDays")}
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" type="submit">${esc(L("ضيف الجدولة","Add schedule"))}</button>
+      </div>
     </form>
-    ${daysPicker("scDays")}
-    <div class="row" style="margin-top:14px;flex-wrap:wrap">
+  </section>
+  <div style="height:16px"></div>
+  <section class="panel">
+    <h2>${esc(L("التنبيهات والضيوف والنسخة الاحتياطية","Notifications, guests and backup"))}</h2>
+    <div class="row" style="flex-wrap:wrap">
       <button class="btn ghost small" id="notifyBtn">${esc(notifyOn ? L("اقفل التنبيهات","Turn notifications off") : L("شغل التنبيهات","Turn notifications on"))}</button>
       <button class="btn ghost small" id="qrBtn">${esc(L("QR للضيوف","Guest QR"))}</button>
       <button class="btn ghost small" id="backupBtn">${esc(L("نزل نسخة احتياطية","Download backup"))}</button>
       <label class="btn ghost small" style="cursor:pointer">${esc(L("استرجع نسخة","Restore backup"))}
         <input id="restoreFile" type="file" accept=".json" style="display:none"></label>
     </div>
-    <h2 style="margin-top:18px">DNS</h2>
+    <p class="hint" style="margin-top:10px">${esc(L("التنبيهات بتوصلك لما جهاز جديد يدخل الشبكة أو إشارة الفايبر تضعف أو ينزل تحديث جديد، وتقدر تقفلها في أي وقت","Notifications cover new devices, weak fiber and new updates, and you can turn them off any time"))}</p>
+  </section>
+  <div style="height:16px"></div>
+  <section class="panel">
+    <h2>DNS</h2>
     <p class="hint">${esc(L("الـDNS هو اللي بيترجم اسم الموقع لعنوانه، تغييره ممكن يسرع فتح المواقع ويزود الخصوصية","DNS turns site names into addresses; changing it can speed up browsing and improve privacy"))}</p>
     ${caps.dns ? `<form id="dnsForm" class="grid-form">
       <label>${esc(L("اختيار جاهز","Preset"))}<select id="dnsPreset">
@@ -1109,13 +1151,23 @@ function extraPanel(){
   </section>`;
 }
 function bindExtraPanel(){
+  const modeSelect = $("scMode");
+  if(modeSelect) modeSelect.addEventListener("change", () => {
+    $("scRangeFields").style.display = modeSelect.value === "range" ? "" : "none";
+    $("scDailyFields").style.display = modeSelect.value === "daily" ? "" : "none";
+  });
   const form = $("scheduleForm");
   if(form) form.addEventListener("submit", event => {
     event.preventDefault();
     const select = $("scNetwork");
+    const days = pickedDays("scDays");
+    if(!days.length){ notice(L("اختار يوم واحد على الأقل","Pick at least one day")); return; }
     const schedules = store("pulsegrid-wifi-schedules", []);
-    schedules.push({domain:select.value, ssid:select.selectedOptions[0].dataset.ssid,
-      off:$("scOff").value, on:$("scOn").value, days:pickedDays("scDays")});
+    const base = {domain:select.value, ssid:select.selectedOptions[0].dataset.ssid, days};
+    if($("scMode").value === "daily")
+      schedules.push({...base, mode:"daily", action:$("scAction").value, at:$("scAt").value});
+    else
+      schedules.push({...base, mode:"range", off:$("scOff").value, on:$("scOn").value});
     saveStore("pulsegrid-wifi-schedules", schedules);
     render(); notice(L("اتحفظت الجدولة","Schedule saved"), "ok");
   });
@@ -1250,6 +1302,11 @@ setInterval(async () => {
   let changed = false;
   for(const sc of schedules){
     if(sc.days && sc.days.length && !sc.days.includes(now.getDay())) continue;
+    if(sc.mode === "daily"){
+      if(sc.at === hhmm && sc.lastAt !== stamp){ sc.lastAt = stamp; changed = true;
+        try{ await api("/api/wifi-enabled", {domain:sc.domain, on:sc.action === "on"}); }catch(e){} }
+      continue;
+    }
     if(sc.off === hhmm && sc.lastOff !== stamp){ sc.lastOff = stamp; changed = true;
       try{ await api("/api/wifi-enabled", {domain:sc.domain, on:false}); }catch(e){} }
     if(sc.on === hhmm && sc.lastOn !== stamp){ sc.lastOn = stamp; changed = true;
@@ -1543,7 +1600,8 @@ $("updateBtn").addEventListener("click", async () => {
       notice(lang === "ar" ? "انت على أحدث نسخة " + check.current : "You are on the latest version " + check.current, "ok");
       return;
     }
-    if(!confirm(lang === "ar" ? "فيه نسخة جديدة " + check.latest + "، أحدّث دلوقتي؟ البرنامج هيقفل ويفتح لوحده" : "Version " + check.latest + " is available. Update now? The app will restart itself")) return;
+    const notes = (WHATS_NEW[check.latest] || []).map(item => "\n" + item).join("");
+    if(!confirm((lang === "ar" ? "فيه نسخة جديدة " + check.latest + "، أحدّث دلوقتي؟ البرنامج هيقفل ويفتح لوحده" : "Version " + check.latest + " is available. Update now? The app will restart itself") + notes)) return;
     notice(lang === "ar" ? "بينزل التحديث" : "Downloading the update");
     await api("/api/update", {});
   }catch(error){ fail(error); }
@@ -1594,6 +1652,41 @@ async function boot(){
   await loadRouters();
   render();
 }
+const WHATS_NEW = {
+  "1.1.0": ["جدولة الواي فاي بقت أوضح، من ساعة لساعة أو كل يوم الساعة كذا مع اختيار الأيام",
+    "مكان الجدولة والتنبيهات والنسخة الاحتياطية اتنظم وبقى كل حاجة في قسمها",
+    "رقم الإصدار بقى باين فوق جنب اسم البرنامج",
+    "صفحة حول البرنامج فيها الإصدار وما الجديد",
+    "تنبيه وتأكيد قبل أي تحديث مع شرح اللي جاي فيه"],
+  "1.0.3": ["رقم الإصدار بقى يبان في البرنامج"],
+  "1.0.2": ["باسورد الواي فاي الحالي بيبان مخفي مع زر إظهار وبيتحفظ مشفر"],
+  "1.0.1": ["تنبيه جوه البرنامج لما ينزل تحديث جديد"],
+  "1.0.0": ["أول نسخة، تحكم كامل في الراوتر وتثبيت على الجهاز وتحديث من جوه البرنامج"]
+};
+function whatsNewHTML(version){
+  const items = WHATS_NEW[version] || [];
+  if(!items.length) return "";
+  return `<h3 style="margin:14px 0 6px">${esc(L("ما الجديد في","What's new in"))} v${esc(version)}</h3>` +
+    items.map(item => `<p class="hint" style="margin:4px 0">${esc(item)}</p>`).join("");
+}
+async function openAbout(){
+  let version = "";
+  try{ version = (await api("/api/version")).version; }catch(e){}
+  $("modalRoot").innerHTML = `
+    <div class="modal-back"><div class="modal">
+      <h2>PulseGrid <span style="color:var(--accent);font-size:14px">v${esc(version)}</span></h2>
+      <p class="hint">${esc(L("نبض الشبكة، مدير راوتر من صنع مازن. بيتحكم في راوترات هواوي الفايبر، حالة النت والفايبر، شبكات الواي فاي، حظر الأجهزة وأولويتها وحد سرعتها، فتح البورتات، تغيير DNS، جدولة الواي فاي والرقابة بالوقت، وشبكات محفوظة بباسوردات مشفرة وأرقام سرية","PulseGrid is a router manager by Mazen for Huawei fiber routers, with internet and fiber status, Wi-Fi control, device blocking, priority and speed caps, port forwarding, DNS, schedules, time rules, and saved routers with encrypted passwords and PIN locks"))}</p>
+      ${whatsNewHTML(version)}
+      <div class="row form-actions">
+        <button type="button" class="btn ghost" id="aboutUpdate">${esc(L("دور على تحديث","Check for updates"))}</button>
+        <button type="button" class="btn" id="aboutClose">${esc(L("تمام","Done"))}</button>
+      </div>
+      <p class="hint" style="margin-top:10px"><bdi>By Mazen الفنان</bdi></p>
+    </div></div>`;
+  $("aboutClose").addEventListener("click", closeModal);
+  $("aboutUpdate").addEventListener("click", () => { closeModal(); $("updateBtn").click(); });
+}
+$("aboutBtn").addEventListener("click", openAbout);
 $("quitBtn").addEventListener("click", async () => {
   if(!confirm(t().quitAsk)) return;
   try{ await api("/api/quit", {}); }catch(e){}
@@ -1607,9 +1700,12 @@ $("quitBtn").addEventListener("click", async () => {
     await boot();
     try{
       const check = await api("/api/update-check");
-      if(check.available) notice(lang === "ar"
-        ? "فيه نسخة جديدة " + check.latest + "، دوس دور على تحديث تحت على الشمال"
-        : "Version " + check.latest + " is available, press Check for updates", "ok");
+      if(check.available){
+        notice(lang === "ar"
+          ? "فيه نسخة جديدة " + check.latest + "، دوس دور على تحديث تحت على الشمال"
+          : "Version " + check.latest + " is available, press Check for updates", "ok");
+        notify("PulseGrid", (lang === "ar" ? "فيه نسخة جديدة " : "Version ") + check.latest);
+      }
     }catch(e){}
   }catch(error){
     fail(error); render();
