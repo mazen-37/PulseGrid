@@ -175,10 +175,10 @@ h1,h2{letter-spacing:.1px}
         <button id="langAr">العربية</button>
         <button id="langEn">English</button>
       </div>
-      <button class="quit" id="whatsNewBtn"><span>ما الجديد</span></button>
-      <button class="quit" id="aboutBtn"><span>حول البرنامج</span></button>
-      <button class="quit" id="pinBtn"><span>رقم سري للبرنامج</span></button>
-      <button class="quit" id="installBtn"><span>ثبته على الجهاز</span></button>
+      <button class="quit" id="whatsNewBtn"><span id="whatsNewBtnLabel">ما الجديد</span></button>
+      <button class="quit" id="aboutBtn"><span id="aboutBtnLabel">حول البرنامج</span></button>
+      <button class="quit" id="pinBtn"><span id="pinBtnLabel">رقم سري للبرنامج</span></button>
+      <button class="quit" id="installBtn"><span id="installBtnLabel">ثبته على الجهاز</span></button>
       <button class="btn primary" id="updateBtn" style="width:100%"><span>تحديث البرنامج</span></button>
       <button class="quit" id="quitBtn"><span id="quitLabel">إغلاق البرنامج</span></button>
       <div class="credit"><bdi>By Mazen الفنان</bdi></div>
@@ -450,6 +450,11 @@ function renderChrome(){
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   $("brandSub").textContent = t().brandSub;
   $("quitLabel").textContent = t().quit;
+  $("whatsNewBtnLabel").textContent = L("ما الجديد","What's new");
+  $("aboutBtnLabel").textContent = L("حول البرنامج","About");
+  $("pinBtnLabel").textContent = L("رقم سري للبرنامج","App PIN");
+  $("installBtnLabel").textContent = L("ثبته على الجهاز","Install on this device");
+  $("updateBtnLabel").textContent = L("تحديث البرنامج","Update app");
   $("langAr").classList.toggle("active", lang === "ar");
   $("langEn").classList.toggle("active", lang === "en");
   $("nav").innerHTML = Object.keys(t().nav).map(key =>
@@ -1617,7 +1622,8 @@ $("updateBtn").addEventListener("click", async () => {
       notice(lang === "ar" ? "انت على أحدث نسخة " + check.current : "You are on the latest version " + check.current, "ok");
       return;
     }
-    const notes = (WHATS_NEW[check.latest] || []).map(item => "\n" + item).join("");
+    const entry = WHATS_NEW[check.latest] || [];
+    const notes = (Array.isArray(entry) ? entry : (entry[lang] || entry.ar || [])).map(item => "\n" + item).join("");
     if(!confirm((lang === "ar" ? "فيه نسخة جديدة " + check.latest + "، أحدّث دلوقتي؟ البرنامج هيقفل ويفتح لوحده" : "Version " + check.latest + " is available. Update now? The app will restart itself") + notes)) return;
     notice(lang === "ar" ? "بينزل التحديث" : "Downloading the update");
     await api("/api/update", {});
@@ -1675,7 +1681,8 @@ async function boot(){
 }
 const WHATS_NEW = window.PULSEGRID_WHATS_NEW || {};
 function whatsNewHTML(version){
-  const items = WHATS_NEW[version] || [];
+  const entry = WHATS_NEW[version] || [];
+  const items = Array.isArray(entry) ? entry : (entry[lang] || entry.ar || []);
   if(!items.length) return "";
   return `<h3 style="margin:14px 0 6px">${esc(L("ما الجديد في","What's new in"))} v${esc(version)}</h3>` +
     items.map(item => `<p class="hint" style="margin:4px 0">${esc(item)}</p>`).join("");
