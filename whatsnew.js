@@ -1,4 +1,16 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.9.3-beta": {
+    "ar": [
+      "إصلاح ظهور HG8145V5 غير مدعوم وتعطيل زر الدخول",
+      "تحسين اكتشاف صفحة DNS على راوترات هواوي",
+      "إصلاح تمرير نافذة ما الجديد"
+    ],
+    "en": [
+      "Fixed HG8145V5 showing as unsupported with Connect disabled",
+      "Better DNS page discovery on Huawei routers",
+      "Fixed scrolling in What's new"
+    ]
+  },
   "0.9.2-beta": {
     "ar": [
       "الاقتراحات بقت باينة للكل بحالتها، والمشاكل بتروح للإدارة بس",
