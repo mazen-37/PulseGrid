@@ -1,0 +1,783 @@
+package main
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type fakeRouter struct {
+	mu            sync.Mutex
+	reserved      map[int][2]string
+	posts         []string
+	rebooted      bool
+	missingInfo   bool
+	movedReserved bool
+	blocked       map[string]bool
+	ssid          string
+	forwards      [][5]string
+	qosMACs       []string
+	wlanOn        string
+	dnsPrimary    string
+}
+
+func (f *fakeRouter) handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authed := strings.Contains(r.Header.Get("Cookie"), "sid=abc")
+		reply := func(body string) {
+			_, _ = w.Write([]byte("\ufeff" + body))
+		}
+		if r.Method == http.MethodGet {
+			switch r.URL.Path {
+			case "/":
+				reply("var LoginTimes = '0'; var errloginlockNum = '3'; var LockLeftTime = '0'; var ModeCheckTimes = '0';")
+			case infoPage:
+				if f.missingInfo {
+					w.WriteHeader(404)
+					return
+				}
+				if !authed {
+					w.WriteHeader(403)
+					return
+				}
+				reply("var dev_uptime = '90061';" +
+					`function stDeviceInfo(domain,ModelName,SoftwareVersion,SerialNumber) {}` +
+					`new stDeviceInfo("d","HG8145V5","V5R021","secret-serial");`)
+			case wanFieldsPage:
+				reply("function Wan(domain,Name,ServiceList,ConnectionStatus,IPAddress) {}")
+			case opticsPage:
+				reply(`function stOpticInfo(domain,LinkStatus,revOpticPower,transOpticPower,temperature) {}` +
+					`new stOpticInfo("d","ok","-21.50","2.30","48");`)
+			case wifiPage:
+				reply(`function stWlan(domain,ssid,enable,Channel,AutoChannelEnable,X_HW_Standard) {}` +
+					`new stWlan("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1","` + f.ssid + `","` + f.wlanOn + `","9","1","802.11n");` +
+					`new stWlan("InternetGatewayDevice.LANDevice.1.WLANConfiguration.5","HomeNet-5G","1","36","1","802.11ac");` +
+					`function stAssociatedDevice(domain,AssociatedDeviceMACAddress,AssociatedDeviceIPAddress,X_HW_RSSI,X_HW_SNR,X_HW_RxRate,X_HW_TxRate) {}`)
+			case devicesPage:
+				reply(`function USERDevice(Domain,IpAddr,MacAddr,Port,DevStatus,HostName) {}` +
+					`new USERDevice("d1","192.168.100.20","aa:bb:cc:dd:ee:01","SSID5","Online","Phone");` +
+					`new USERDevice("d2","192.168.100.21","aa:bb:cc:dd:ee:02","LAN4","Offline","TV");`)
+			case reservedPage, "/html/bbsp/dhcpservercfg/dhcpstatic.asp":
+				if f.movedReserved && r.URL.Path == reservedPage {
+					w.WriteHeader(404)
+					return
+				}
+				f.mu.Lock()
+				rows := []string{}
+				for index, pair := range f.reserved {
+					rows = append(rows, fmt.Sprintf(`new stDhcp("%s.%d","1","%s","%s")`, reservedTree, index, pair[0], pair[1]))
+				}
+				f.mu.Unlock()
+				reply("function stDhcp(domain,Enable,ipAddress,macAddress) {} " + strings.Join(rows, ", ") + ";")
+			case lanPage:
+				reply(`function stipaddr(domain,enable,ipaddr,subnetmask) {}` +
+					`new stipaddr("d","1","192.168.100.1","255.255.255.0");`)
+			case macFilterPage:
+				f.mu.Lock()
+				rows := []string{}
+				index := 1
+				for mac := range f.blocked {
+					rows = append(rows, fmt.Sprintf(`new stMacFilter("InternetGatewayDevice.X_HW_Security.MacFilter.%d","%s","PulseGrid")`, index, mac))
+					index++
+				}
+				f.mu.Unlock()
+				reply(`var enableFilter = '1'; var Mode = '0';` +
+					`function stMacFilter(domain,MACAddress,DeviceAlias) {}` + strings.Join(rows, ""))
+			case forwardsPage:
+				f.mu.Lock()
+				rows := []string{}
+				for i, fw := range f.forwards {
+					domain := fmt.Sprintf("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.PortMapping.%d", i+1)
+					rows = append(rows, fmt.Sprintf(`new stPortMap("%s","%s","1","%s");new stPortMappingPortList("%s.1","%s","%s","%s");`, domain, fw[0], fw[1], domain, fw[2], fw[3], fw[4]))
+				}
+				f.mu.Unlock()
+				reply(`function stPortMap(domain,Description,ProtMapEnabled,InClient) {}` +
+					`function stPortMappingPortList(domain,Protocol,ExternalPort,InternalPort) {}` + strings.Join(rows, ""))
+			case "/html/bbsp/dns/dns.asp":
+				f.mu.Lock()
+				current := f.dnsPrimary
+				f.mu.Unlock()
+				reply(`set.cgi?x=InternetGatewayDevice.LANDevice.1.LANHostConfigManagement&RequestFile=html/bbsp/dns/dns.asp ` +
+					`x.PrimaryDNS x.SecondaryDNS ` + current)
+			case "/html/bbsp/qos/qos.asp":
+				f.mu.Lock()
+				rules := strings.Join(f.qosMACs, " ")
+				f.mu.Unlock()
+				reply(`add.cgi?x=InternetGatewayDevice.X_HW_QoS.Classification&RequestFile=html/bbsp/qos/qos.asp ` +
+					`x.SourceMACAddress x.Queue x.DSCPRemarked x.RateLimit x.Enable ` + rules)
+			default:
+				w.WriteHeader(404)
+			}
+			return
+		}
+
+		_ = r.ParseForm()
+		f.mu.Lock()
+		f.posts = append(f.posts, r.URL.Path)
+		f.mu.Unlock()
+		switch r.URL.Path {
+		case "/asp/GetRandCount.asp":
+			reply("login-token\n")
+		case "/login.cgi":
+			good := r.Form.Get("UserName") == "admin" &&
+				r.Form.Get("PassWord") == base64.StdEncoding.EncodeToString([]byte("right")) &&
+				r.Form.Get("x.X_HW_Token") == "login-token"
+			if good {
+				w.Header().Set("Set-Cookie", "Cookie=sid=abc:Language:english:id=1;path=/;HttpOnly")
+			}
+			reply("")
+		default:
+			if !authed {
+				w.WriteHeader(403)
+				return
+			}
+			switch r.URL.Path {
+			case tokenPage:
+				reply("session-token")
+			case wanListPage:
+				reply(`function Wan(domain,Name,ServiceList,ConnectionStatus,IPAddress) {} new Wan("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1","INTERNET","INTERNET","Connected","203.0.113.7");`)
+			case wifiClients:
+				reply(`new stAssociatedDevice("InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.AssociatedDevice.1",` +
+					`"aa:bb:cc:dd:ee:01","192.168.100.20","-42","30","702","866");`)
+			case "/asp/getMenuArray.asp":
+				menu := `name: "Device Information", url: "html/ssmp/deviceinfo/deviceinfo.asp", name: "QoS Classification", url: "html/bbsp/qos/qos.asp", name: "Static DNS", url: "html/bbsp/dns/dns.asp"`
+				if f.movedReserved {
+					menu += `, name: "DHCP Static IP Configuration", url: "html/bbsp/dhcpservercfg/dhcpstatic.asp"`
+				}
+				reply(menu)
+			case macFilterPage:
+				f.mu.Lock()
+				rows := []string{}
+				index := 1
+				for mac := range f.blocked {
+					rows = append(rows, fmt.Sprintf(`new stMacFilter("InternetGatewayDevice.X_HW_Security.MacFilter.%d","%s","PulseGrid")`, index, mac))
+					index++
+				}
+				f.mu.Unlock()
+				reply(`var enableFilter = '1'; var Mode = '0';` +
+					`function stMacFilter(domain,MACAddress,DeviceAlias) {}` + strings.Join(rows, ""))
+			case forwardsPage:
+				f.mu.Lock()
+				rows := []string{}
+				for i, fw := range f.forwards {
+					domain := fmt.Sprintf("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1.PortMapping.%d", i+1)
+					rows = append(rows, fmt.Sprintf(`new stPortMap("%s","%s","1","%s");new stPortMappingPortList("%s.1","%s","%s","%s");`, domain, fw[0], fw[1], domain, fw[2], fw[3], fw[4]))
+				}
+				f.mu.Unlock()
+				reply(`function stPortMap(domain,Description,ProtMapEnabled,InClient) {}` +
+					`function stPortMappingPortList(domain,Protocol,ExternalPort,InternalPort) {}` + strings.Join(rows, ""))
+			case "/logout.cgi":
+				reply("")
+			default:
+				if r.Form.Get("x.X_HW_Token") != "session-token" {
+					w.WriteHeader(403)
+					return
+				}
+				switch r.URL.Path {
+				case "/add.cgi":
+					if strings.Contains(r.URL.Query().Get("x"), "QoS") {
+						f.mu.Lock()
+						f.qosMACs = append(f.qosMACs, r.Form.Get("x.SourceMACAddress"))
+						f.mu.Unlock()
+						reply("")
+						return
+					}
+					if strings.Contains(r.URL.Query().Get("x"), "MacFilter") {
+						f.mu.Lock()
+						f.blocked[r.Form.Get("x.SourceMACAddress")] = true
+						f.mu.Unlock()
+						reply("")
+						return
+					}
+					if strings.Contains(r.URL.Query().Get("x"), "PortMapping") {
+						f.mu.Lock()
+						f.forwards = append(f.forwards, [5]string{r.Form.Get("x.PortMappingDescription"), r.Form.Get("x.InternalClient"), r.Form.Get("x.PortMappingProtocol"), r.Form.Get("x.ExternalPort"), r.Form.Get("x.InternalPort")})
+						f.mu.Unlock()
+						reply("")
+						return
+					}
+					f.mu.Lock()
+					next := 1
+					for index := range f.reserved {
+						if index >= next {
+							next = index + 1
+						}
+					}
+					f.reserved[next] = [2]string{r.Form.Get("x.Yiaddr"), r.Form.Get("x.Chaddr")}
+					f.mu.Unlock()
+				case "/del.cgi":
+					if strings.Contains(r.URL.Query().Get("x"), "MacFilter") {
+						f.mu.Lock()
+						for mac := range f.blocked {
+							for key := range r.Form {
+								if strings.Contains(key, "MacFilter.") {
+									delete(f.blocked, mac)
+								}
+							}
+						}
+						f.mu.Unlock()
+						reply("")
+						return
+					}
+					if strings.Contains(r.URL.Query().Get("x"), "PortMapping") {
+						f.mu.Lock()
+						f.forwards = nil
+						f.mu.Unlock()
+						reply("")
+						return
+					}
+					f.mu.Lock()
+					for index := range f.reserved {
+						if _, ok := r.Form[reservedTree+"."+strconv.Itoa(index)]; ok {
+							delete(f.reserved, index)
+						}
+					}
+					f.mu.Unlock()
+				case "/set.cgi":
+					f.mu.Lock()
+					if r.Form.Get("x.Enable") != "" && strings.Contains(r.URL.Query().Get("x"), "WLANConfiguration") {
+						f.wlanOn = r.Form.Get("x.Enable")
+					} else if r.Form.Get("x.PrimaryDNS") != "" {
+						f.dnsPrimary = r.Form.Get("x.PrimaryDNS")
+					} else if r.Form.Get("x.SSID") != "" {
+						f.ssid = r.Form.Get("x.SSID")
+					} else if strings.Contains(r.URL.Query().Get("x"), "ResetBoard") || r.Form.Get("x.SSID") == "" && !strings.Contains(r.URL.Query().Get("x"), "PreSharedKey") && !strings.Contains(r.URL.Query().Get("x"), "X_HW_Security") {
+						f.rebooted = true
+					}
+					f.mu.Unlock()
+				}
+				reply("")
+			}
+		}
+	})
+}
+
+func newFake(t *testing.T) (*fakeRouter, string) {
+	t.Helper()
+	fake := &fakeRouter{reserved: map[int][2]string{}, blocked: map[string]bool{}, ssid: "HomeNet", wlanOn: "1"}
+	server := httptest.NewServer(fake.handler())
+	t.Cleanup(server.Close)
+	u, _ := url.Parse(server.URL)
+	return fake, u.Host
+}
+
+func TestLoginStatusReserveUnreserveReboot(t *testing.T) {
+	fake, host := newFake(t)
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	status, err := client.status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Model != "HG8145V5" || status.Internet[0].Status != "Connected" {
+		t.Fatalf("unexpected status: %+v", status)
+	}
+	if len(status.Networks) != 2 || status.WifiClients[0].RSSI != "-42" || status.Devices[0].Name != "Phone" {
+		t.Fatalf("unexpected wifi/devices: %+v", status)
+	}
+	if err := client.reserve("aa:bb:cc:dd:ee:01", "192.168.100.20"); err != nil {
+		t.Fatal(err)
+	}
+	status, err = client.status()
+	if err != nil || len(status.Reserved) != 1 || status.Reserved[0].IP != "192.168.100.20" {
+		t.Fatalf("reserve not reflected: %+v %v", status, err)
+	}
+	if err := client.unreserve("aa:bb:cc:dd:ee:01"); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.reboot(); err != nil {
+		t.Fatal(err)
+	}
+	if !fake.rebooted {
+		t.Fatal("router was not rebooted")
+	}
+}
+
+func TestStatusSurvivesMissingPage(t *testing.T) {
+	fake, host := newFake(t)
+	fake.missingInfo = true
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	status, err := client.status()
+	if err != nil {
+		t.Fatalf("one 404 page hid the whole status: %v", err)
+	}
+	if len(status.Devices) != 2 || len(status.Networks) != 2 {
+		t.Fatalf("partial status lost working sections: %+v", status)
+	}
+	if len(status.Warnings) != 1 || !strings.Contains(status.Warnings[0], "404") ||
+		!strings.Contains(status.Warnings[0], infoPage) {
+		t.Fatalf("warning does not name the missing page: %+v", status.Warnings)
+	}
+}
+
+func TestReservedPageFoundThroughMenu(t *testing.T) {
+	fake, host := newFake(t)
+	fake.movedReserved = true
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.reserve("aa:bb:cc:dd:ee:01", "192.168.100.20"); err != nil {
+		t.Fatalf("reserve through moved page failed: %v", err)
+	}
+	status, err := client.status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Warnings) != 0 {
+		t.Fatalf("moved reserved page still warned: %+v", status.Warnings)
+	}
+	if len(status.Reserved) != 1 || status.Reserved[0].IP != "192.168.100.20" {
+		t.Fatalf("reserved address missing: %+v", status.Reserved)
+	}
+}
+
+func TestBlockWifiAndForward(t *testing.T) {
+	_, host := newFake(t)
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.setBlocked("aa:bb:cc:dd:ee:01", true); err != nil {
+		t.Fatalf("block failed: %v", err)
+	}
+	status, err := client.status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Devices[0].Blocked || !status.Capabilities["block"] {
+		t.Fatalf("blocked device not shown: %+v", status.Devices[0])
+	}
+	if err := client.setBlocked("aa:bb:cc:dd:ee:01", false); err != nil {
+		t.Fatalf("unblock failed: %v", err)
+	}
+	if err := client.setWifi("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1", "MazenNet", "newpassword1"); err != nil {
+		t.Fatalf("wifi change failed: %v", err)
+	}
+	if err := client.addForward("Game", "192.168.100.20", "UDP", 3074, 3074); err != nil {
+		t.Fatalf("forward failed: %v", err)
+	}
+	status, err = client.status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Networks[0].SSID != "MazenNet" {
+		t.Fatalf("ssid not changed: %+v", status.Networks[0])
+	}
+	if len(status.Forwards) != 1 || status.Forwards[0].External != "3074" {
+		t.Fatalf("forward not shown: %+v", status.Forwards)
+	}
+	if err := client.removeForward(status.Forwards[0].Domain); err != nil {
+		t.Fatalf("remove forward failed: %v", err)
+	}
+}
+
+func TestQoSAndWifiToggle(t *testing.T) {
+	_, host := newFake(t)
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	status, err := client.status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Capabilities["qos"] || !status.Capabilities["speed"] {
+		t.Fatalf("qos capabilities missing: %+v", status.Capabilities)
+	}
+	if err := client.setDeviceQoS("aa:bb:cc:dd:ee:01", 7, 10); err != nil {
+		t.Fatalf("qos failed: %v", err)
+	}
+	domain := "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1"
+	if err := client.setWifiEnabled(domain, false); err != nil {
+		t.Fatalf("wifi off failed: %v", err)
+	}
+	if err := client.setWifiEnabled(domain, true); err != nil {
+		t.Fatalf("wifi on failed: %v", err)
+	}
+}
+
+// TestEveryControlThroughApp drives every control the UI offers through
+// the app's own HTTP API against the fake router, so a broken button is
+// caught here instead of on Mazen's real router.
+func TestEveryControlThroughApp(t *testing.T) {
+	_, host := newFake(t)
+	t.Setenv("PULSEGRID_DATA_DIR", t.TempDir())
+	store, err := openProfileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := store.list()[0]
+	profile.Host = host
+	if _, err := store.upsert(profile); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{store: store, sessions: map[string]*session{}}
+	server := httptest.NewServer(a.routes())
+	defer server.Close()
+
+	var cookie *http.Cookie
+	call := func(method, path, body string) (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest(method, server.URL+path, strings.NewReader(body))
+		req.Header.Set("X-PulseGrid", "1")
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer resp.Body.Close()
+		for _, c := range resp.Cookies() {
+			if c.Name == "pulsegrid_session" {
+				cookie = c
+			}
+		}
+		var payload map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&payload)
+		return resp.StatusCode, payload
+	}
+	mustOK := func(path, body string) map[string]any {
+		t.Helper()
+		code, payload := call(http.MethodPost, path, body)
+		if code != http.StatusOK {
+			t.Fatalf("%s returned %d: %v", path, code, payload)
+		}
+		return payload
+	}
+
+	mustOK("/api/login", fmt.Sprintf(`{"routerId":%q,"password":"right"}`, profile.ID))
+	code, payload := call(http.MethodGet, "/api/status", "")
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %v", code, payload)
+	}
+	mustOK("/api/reserve", `{"mac":"aa:bb:cc:dd:ee:01","ip":"192.168.100.20"}`)
+	mustOK("/api/unreserve", `{"mac":"aa:bb:cc:dd:ee:01"}`)
+	mustOK("/api/block", `{"mac":"aa:bb:cc:dd:ee:01","block":true}`)
+	_, payload = call(http.MethodGet, "/api/status", "")
+	devices := payload["status"].(map[string]any)["devices"].([]any)
+	if devices[0].(map[string]any)["blocked"] != true {
+		t.Fatalf("device not shown blocked after block: %v", devices[0])
+	}
+	mustOK("/api/block", `{"mac":"aa:bb:cc:dd:ee:01","block":false}`)
+	domain := "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1"
+	mustOK("/api/wifi", fmt.Sprintf(`{"domain":%q,"ssid":"MazenNet","password":"newpassword1"}`, domain))
+	mustOK("/api/wifi-enabled", fmt.Sprintf(`{"domain":%q,"on":false}`, domain))
+	mustOK("/api/wifi-enabled", fmt.Sprintf(`{"domain":%q,"on":true}`, domain))
+	mustOK("/api/forward", `{"name":"Game","ip":"192.168.100.20","protocol":"UDP","external":3074,"internal":3074}`)
+	_, payload = call(http.MethodGet, "/api/status", "")
+	forwards := payload["status"].(map[string]any)["forwards"].([]any)
+	if len(forwards) != 1 {
+		t.Fatalf("forward not listed: %v", forwards)
+	}
+	mustOK("/api/unforward", fmt.Sprintf(`{"domain":%q}`, forwards[0].(map[string]any)["domain"]))
+	mustOK("/api/qos", `{"mac":"aa:bb:cc:dd:ee:01","level":7,"capMbps":10}`)
+	mustOK("/api/dns", `{"primary":"1.1.1.1","secondary":"1.0.0.1"}`)
+	mustOK("/api/wol", `{"mac":"aa:bb:cc:dd:ee:02"}`)
+	code, _ = call(http.MethodGet, "/api/diagnostics", "")
+	if code != http.StatusOK {
+		t.Fatalf("diagnostics %d", code)
+	}
+	code, payload = call(http.MethodGet, "/api/models", "")
+	if code != http.StatusOK {
+		t.Fatalf("models %d", code)
+	}
+	mustOK("/api/logout", `{}`)
+	// Bad input must fail cleanly, not crash or pretend to work.
+	mustOK("/api/login", fmt.Sprintf(`{"routerId":%q,"password":"right"}`, profile.ID))
+	if code, _ := call(http.MethodPost, "/api/block", `{"mac":"not-a-mac","block":true}`); code == http.StatusOK {
+		t.Fatal("blocking a bad MAC reported success")
+	}
+	if code, _ := call(http.MethodPost, "/api/forward", `{"name":"x","ip":"999.1.1.1","protocol":"TCP","external":80,"internal":80}`); code == http.StatusOK {
+		t.Fatal("forwarding to a bad IP reported success")
+	}
+}
+
+func TestModelsCatalogIsHonest(t *testing.T) {
+	seen := map[string]bool{}
+	supported := 0
+	for _, m := range models {
+		if seen[m.Model] {
+			t.Fatalf("duplicate model %s", m.Model)
+		}
+		seen[m.Model] = true
+		if m.Host == "" {
+			t.Fatalf("model %s has no default address", m.Model)
+		}
+		if m.Supported {
+			supported++
+			if !strings.HasPrefix(m.Model, "Huawei ") {
+				t.Fatalf("supported model %s is not from the tested Huawei family", m.Model)
+			}
+		}
+	}
+	if supported == 0 || len(models) < 20 {
+		t.Fatalf("catalog too small: %d models, %d supported", len(models), supported)
+	}
+}
+
+func TestDiagnosticsRemovesSecrets(t *testing.T) {
+	_, host := newFake(t)
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	report, err := client.diagnostics()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(report)
+	if strings.Contains(string(data), "secret-serial") {
+		t.Fatal("diagnostics leaked the serial number")
+	}
+	if len(report.Pages) == 0 || report.Pages[0]["name"] != "Device Information" {
+		t.Fatalf("unexpected pages: %+v", report.Pages)
+	}
+}
+
+func TestWrongPasswordTriedOnce(t *testing.T) {
+	fake, host := newFake(t)
+	client := newRouterClient("admin", "wrong", host)
+	if err := client.login(); err == nil {
+		t.Fatal("expected login to fail")
+	}
+	logins := 0
+	for _, path := range fake.posts {
+		if path == "/login.cgi" {
+			logins++
+		}
+	}
+	if logins != 1 {
+		t.Fatalf("login attempted %d times, want 1", logins)
+	}
+}
+
+func TestParserUnescapeAndDedupe(t *testing.T) {
+	page := `function Thing(domain,Name,Note) {}
+		new Thing("d1","Home\x4eet","a\"b");
+		new Thing("d1","Home\x4eet","a\"b");
+		new Thing("d2","Caf\xc3\xa9","plain");`
+	rows := parseObjects(page, "")["Thing"]
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows, want 2", len(rows))
+	}
+	if rows[0]["Name"] != "HomeNet" || rows[0]["Note"] != `a"b` {
+		t.Fatalf("unescape failed: %+v", rows[0])
+	}
+	if rows[1]["Name"] != "Café" {
+		t.Fatalf("utf8 repair failed: %+v", rows[1])
+	}
+}
+
+func TestProfileStoreKeepsNoPassword(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PULSEGRID_DATA_DIR", dir)
+	store, err := openProfileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.list()) != 1 || store.list()[0].Model != "Huawei HG8145V5" {
+		t.Fatalf("default profile missing: %+v", store.list())
+	}
+	saved, err := store.upsert(profile{
+		Name: "راوتر الشغل", ISP: "WE", Model: "Huawei EG8145V5",
+		Host: "192.168.100.1", Username: "admin", ISPAccount: "12345",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved.Name = "راوتر المكتب"
+	if _, err := store.upsert(saved); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openProfileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reopened.list()) != 2 || reopened.list()[1].Name != "راوتر المكتب" {
+		t.Fatalf("profiles did not persist: %+v", reopened.list())
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "routers.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "right") {
+		t.Fatal("profile file contains a plain password")
+	}
+	if err := reopened.remove(saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(reopened.list()) != 1 {
+		t.Fatal("profile was not removed")
+	}
+}
+
+func TestAppLoginFlow(t *testing.T) {
+	_, host := newFake(t)
+	t.Setenv("PULSEGRID_DATA_DIR", t.TempDir())
+	store, err := openProfileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := store.list()[0]
+	profile.Host = host
+	if _, err := store.upsert(profile); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{store: store, sessions: map[string]*session{}}
+	server := httptest.NewServer(a.routes())
+	defer server.Close()
+
+	loginBody := strings.NewReader(fmt.Sprintf(`{"routerId":%q,"password":"right"}`, profile.ID))
+	req, _ := http.NewRequest(http.MethodPost, server.URL+"/api/login", loginBody)
+	req.Header.Set("X-PulseGrid", "1")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("login status %d", resp.StatusCode)
+	}
+	var cookie *http.Cookie
+	for _, c := range resp.Cookies() {
+		if c.Name == "pulsegrid_session" {
+			cookie = c
+		}
+	}
+	if cookie == nil || !cookie.HttpOnly {
+		t.Fatal("session cookie missing or not HttpOnly")
+	}
+
+	req, _ = http.NewRequest(http.MethodGet, server.URL+"/api/status", nil)
+	req.AddCookie(cookie)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var payload struct {
+		Status statusInfo `json:"status"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Status.Model != "HG8145V5" || len(payload.Status.Devices) != 2 {
+		t.Fatalf("unexpected status payload: %+v", payload.Status)
+	}
+
+	// Requests without the app header are refused.
+	req, _ = http.NewRequest(http.MethodPost, server.URL+"/api/reboot", strings.NewReader("{}"))
+	req.AddCookie(cookie)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		t.Fatal("reboot without app header should be refused")
+	}
+}
+
+func TestVersionCompare(t *testing.T) {
+	if !newerVersion("v1.1.0", "1.0.0") || newerVersion("v1.0.0", "1.0.0") || newerVersion("v0.9.9", "1.0.0") {
+		t.Fatal("version comparison is wrong")
+	}
+}
+
+func TestVaultAndPINs(t *testing.T) {
+	t.Setenv("PULSEGRID_DATA_DIR", t.TempDir())
+	sealed, err := encryptSecret("router-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(sealed, "router-secret") {
+		t.Fatal("sealed secret contains the plain password")
+	}
+	plain, err := decryptSecret(sealed)
+	if err != nil || plain != "router-secret" {
+		t.Fatalf("decrypt failed: %q %v", plain, err)
+	}
+	_, host := newFake(t)
+	store, err := openProfileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := store.list()[0]
+	profile.Host = host
+	if _, err := store.upsert(profile); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{store: store, sessions: map[string]*session{}}
+	server := httptest.NewServer(a.routes())
+	defer server.Close()
+	var cookie *http.Cookie
+	call := func(path, body string) int {
+		req, _ := http.NewRequest(http.MethodPost, server.URL+path, strings.NewReader(body))
+		req.Header.Set("X-PulseGrid", "1")
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		for _, c := range resp.Cookies() {
+			if c.Name == "pulsegrid_session" {
+				cookie = c
+			}
+		}
+		return resp.StatusCode
+	}
+	if code := call("/api/login", fmt.Sprintf(`{"routerId":%q,"password":"right","remember":true}`, profile.ID)); code != 200 {
+		t.Fatalf("remember login %d", code)
+	}
+	saved, _ := store.get(profile.ID)
+	if saved.PasswordEnc == "" || strings.Contains(saved.PasswordEnc, "right") {
+		t.Fatal("password was not stored encrypted")
+	}
+	if code := call("/api/login", fmt.Sprintf(`{"routerId":%q,"password":""}`, profile.ID)); code != 200 {
+		t.Fatalf("saved-password login %d", code)
+	}
+	if code := call("/api/router-pin", fmt.Sprintf(`{"routerId":%q,"pin":"1234"}`, profile.ID)); code != 200 {
+		t.Fatalf("router pin set %d", code)
+	}
+	if code := call("/api/login", fmt.Sprintf(`{"routerId":%q,"password":"","routerPin":"9999"}`, profile.ID)); code == 200 {
+		t.Fatal("wrong router PIN was accepted")
+	}
+	if code := call("/api/login", fmt.Sprintf(`{"routerId":%q,"password":"","routerPin":"1234"}`, profile.ID)); code != 200 {
+		t.Fatalf("router pin login %d", code)
+	}
+	if code := call("/api/pin-set", `{"pin":"4321"}`); code != 200 {
+		t.Fatalf("app pin set %d", code)
+	}
+	a.unlocked = false
+	if code := call("/api/routers", `{}`); code == 200 {
+		t.Fatal("locked app answered a protected request")
+	}
+	if code := call("/api/pin-unlock", `{"pin":"0000"}`); code == 200 {
+		t.Fatal("wrong app PIN was accepted")
+	}
+	if code := call("/api/pin-unlock", `{"pin":"4321"}`); code != 200 {
+		t.Fatalf("app unlock %d", code)
+	}
+}
