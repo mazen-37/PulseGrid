@@ -30,7 +30,9 @@ function renderFeedback(){
         <textarea id="fbBody" rows="4" maxlength="2000" required style="width:100%;margin-top:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--text);font:inherit"></textarea></label>
       <div class="row" style="margin-top:12px">
         <button class="btn primary" type="submit">${esc(L("ابعت","Send"))}</button>
-        <button class="btn ghost small" type="button" id="fbAdminBtn">${esc(admin ? L("اخرج من وضع مازن","Leave owner mode") : L("وضع مازن","Owner mode"))}</button>
+        ${admin ? `<button class="btn ghost small" type="button" id="fbAdminBtn">${esc(L("اخرج من وضع مازن","Leave owner mode"))}</button>`
+          : `<input id="fbAdminPassword" type="password" placeholder="${esc(L("كلمة سر مازن","Owner password"))}" style="max-width:220px">
+             <button class="btn ghost small" type="button" id="fbAdminBtn">${esc(L("دخول وضع مازن","Owner mode"))}</button>`}
       </div>
     </form>
   </section>
@@ -63,7 +65,7 @@ function renderFeedback(){
   });
   $("fbAdminBtn").addEventListener("click", async () => {
     if(admin){ localStorage.removeItem("pulsegrid-feedback-admin"); feedbackItems = null; await loadFeedback().catch(()=>{}); render(); return; }
-    const password = prompt(L("كلمة سر مازن","Owner password"));
+    const password = $("fbAdminPassword").value.trim();
     if(!password) return;
     localStorage.setItem("pulsegrid-feedback-admin", password);
     try{ await loadFeedback(); render(); notice(L("أهلًا يا مازن","Welcome, Mazen"), "ok"); }
