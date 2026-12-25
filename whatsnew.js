@@ -1,4 +1,5 @@
 window.PULSEGRID_WHATS_NEW = {
+  "1.2.6": {"ar": ["تصليح تحميل ملفات البرنامج عشان النسخة الجديدة تظهر على طول من غير نسخ قديمة محفوظة في المتصفح"], "en": ["Fixed app file loading so new versions show immediately without stale browser copies"]},
   "1.2.5": {
     "ar": [
       "قسم الاقتراحات والمشاكل بقى يفتح ويشتغل صح",
