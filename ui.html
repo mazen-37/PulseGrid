@@ -163,6 +163,7 @@ canvas.chart{width:100%;height:190px;display:block}
         <button id="langAr">العربية</button>
         <button id="langEn">English</button>
       </div>
+      <button class="quit" id="whatsNewBtn"><span>ما الجديد</span></button>
       <button class="quit" id="aboutBtn"><span>حول البرنامج</span></button>
       <button class="quit" id="pinBtn"><span>رقم سري للبرنامج</span></button>
       <button class="quit" id="installBtn"><span>ثبته على الجهاز</span></button>
@@ -1623,7 +1624,11 @@ async function setRouterPIN(profile){
 }
 $("pinBtn").addEventListener("click", async () => {
   try{
-    try{ const v = await api("/api/version"); $("versionLabel").textContent = "v" + v.version; }catch(e){}
+    try{ const v = await api("/api/version"); $("versionLabel").textContent = "v" + v.version;
+      const seen = localStorage.getItem("pulsegrid-seen-version");
+      if(seen && seen !== v.version) setTimeout(openWhatsNew, 600);
+      localStorage.setItem("pulsegrid-seen-version", v.version);
+    }catch(e){}
     const state = await api("/api/pin-status");
     const current = state.set ? prompt(lang === "ar" ? "الرقم السري الحالي بتاع البرنامج" : "Current app PIN") : "";
     if(current === null) return;
@@ -1681,6 +1686,19 @@ async function openAbout(){
   $("aboutUpdate").addEventListener("click", () => { closeModal(); $("updateBtn").click(); });
 }
 $("aboutBtn").addEventListener("click", openAbout);
+function openWhatsNew(){
+  const versions = Object.keys(WHATS_NEW);
+  $("modalRoot").innerHTML = `
+    <div class="modal-back"><div class="modal" style="max-height:85vh;overflow:auto">
+      <h2>${esc(L("ما الجديد","What's new"))}</h2>
+      ${versions.map(v => whatsNewHTML(v)).join("")}
+      <div class="row form-actions">
+        <button type="button" class="btn" id="whatsNewClose">${esc(L("تمام","Done"))}</button>
+      </div>
+    </div></div>`;
+  $("whatsNewClose").addEventListener("click", closeModal);
+}
+$("whatsNewBtn").addEventListener("click", openWhatsNew);
 $("quitBtn").addEventListener("click", async () => {
   if(!confirm(t().quitAsk)) return;
   try{ await api("/api/quit", {}); }catch(e){}
