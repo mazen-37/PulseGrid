@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,7 +16,7 @@ import (
 
 // version is bumped for every release; the app compares it with the latest
 // GitHub release of Mazen's own repository to offer an in-place update.
-const version = "0.9.3-beta"
+const version = "0.9.4-beta"
 
 const displayVersion = version
 
@@ -66,49 +65,39 @@ type releaseInfo struct {
 	} `json:"assets"`
 }
 
+// latestRelease reads a tiny version.txt from the repository instead of
+// the GitHub API: the unauthenticated API allows only 60 requests an hour
+// per address, and hitting that limit is what made updates fail with a
+// vague error. The download itself is a direct release link.
 func latestRelease() (*releaseInfo, string, int64, error) {
 	client := &http.Client{Timeout: 20 * time.Second}
-	// List releases instead of asking for "latest": GitHub picks the
-	// highest version number there, which hid the beta line behind the
-	// old 1.2.x builds. The newest published release is the update.
 	req, err := http.NewRequest(http.MethodGet,
-		"https://api.github.com/repos/"+updateRepo+"/releases?per_page=30", nil)
+		"https://raw.githubusercontent.com/"+updateRepo+"/main/version.txt", nil)
 	if err != nil {
 		return nil, "", 0, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "PulseGrid")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, "", 0, errors.New("مش قادر أوصل لصفحة التحديثات، اتأكد من النت")
+		return nil, "", 0, bilingualError{
+			"مش قادر أوصل لصفحة التحديثات، اتأكد إن النت شغال وجرب تاني",
+			"Could not reach the update page. Check your internet and try again"}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", 0, errors.New("صفحة التحديثات ردت بخطأ، جرب بعد شوية")
+		return nil, "", 0, bilingualError{
+			"صفحة التحديثات مش متاحة دلوقتي، جرب بعد شوية",
+			"The update page is unavailable right now. Try again in a bit"}
 	}
-	var releases []releaseInfo
-	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
-		return nil, "", 0, errors.New("رد صفحة التحديثات مش مفهوم")
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1024))
+	latest := strings.TrimSpace(string(data))
+	if err != nil || latest == "" || strings.ContainsAny(latest, " /\\") {
+		return nil, "", 0, bilingualError{
+			"رد صفحة التحديثات مش مفهوم، جرب بعد شوية",
+			"The update page sent an unreadable reply. Try again in a bit"}
 	}
-	var best *releaseInfo
-	bestURL := ""
-	var bestSize int64
-	for i := range releases {
-		for _, asset := range releases[i].Assets {
-			if asset.Name != "PulseGrid.exe" {
-				continue
-			}
-			if best == nil || releases[i].PublishedAt > best.PublishedAt {
-				best = &releases[i]
-				bestURL = asset.URL
-				bestSize = asset.Size
-			}
-		}
-	}
-	if best == nil {
-		return nil, "", 0, errors.New("صفحة التحديثات ردت بخطأ، جرب بعد شوية")
-	}
-	return best, bestURL, bestSize, nil
+	url := "https://github.com/" + updateRepo + "/releases/download/v" + latest + "/PulseGrid.exe"
+	return &releaseInfo{Tag: "v" + latest}, url, 0, nil
 }
 
 func shownVersion(tag string) string {
@@ -139,7 +128,7 @@ func (a *app) updateCheck(w http.ResponseWriter, r *http.Request) {
 // the new version. No manual download or unzip for Mazen.
 func (a *app) update(w http.ResponseWriter, r *http.Request) {
 	if runtime.GOOS != "windows" {
-		writeError(w, errors.New("التحديث التلقائي شغال على نسخة ويندوز بس"))
+		writeError(w, bilingualError{"التحديث التلقائي شغال على نسخة ويندوز بس", "Automatic updates work on the Windows version only"})
 		return
 	}
 	release, url, size, err := latestRelease()
@@ -148,47 +137,57 @@ func (a *app) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !newerVersion(release.Tag, version) || url == "" {
-		writeError(w, errors.New("انت على أحدث نسخة خلاص"))
+		writeError(w, bilingualError{"انت على أحدث نسخة خلاص", "You are already on the latest version"})
 		return
 	}
 	self, err := os.Executable()
 	if err != nil {
-		writeError(w, err)
+		writeError(w, bilingualError{"مش قادر أعرف مكان البرنامج الحالي، شغله من مكانه الأصلي وجرب", "Could not find the current app location. Run it from its original place and try again"})
 		return
 	}
 	client := &http.Client{Timeout: 5 * time.Minute}
 	resp, err := client.Get(url)
 	if err != nil {
-		writeError(w, errors.New("تحميل التحديث فشل، اتأكد من النت"))
+		writeError(w, bilingualError{"تحميل التحديث فشل، اتأكد إن النت شغال وجرب تاني", "Downloading the update failed. Check your internet and try again"})
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		writeError(w, errors.New("تحميل التحديث فشل"))
+		writeError(w, bilingualError{"ملف التحديث مش متاح دلوقتي، جرب بعد شوية", "The update file is unavailable right now. Try again in a bit"})
 		return
 	}
 	next := filepath.Join(filepath.Dir(self), "PulseGrid.new.exe")
 	file, err := os.Create(next)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, bilingualError{"مش قادر أكتب ملف التحديث جنب البرنامج، انقل البرنامج لمجلد تقدر تكتب فيه أو ثبته من زر التثبيت وجرب", "Could not write the update next to the app. Move the app to a writable folder, or install it first, then try again"})
 		return
 	}
 	written, err := io.Copy(file, io.LimitReader(resp.Body, 64<<20))
 	file.Close()
-	if err != nil || (size > 0 && written != size) {
+	if err == nil && written > 1<<20 {
+		head := make([]byte, 2)
+		if f, ferr := os.Open(next); ferr == nil {
+			_, _ = f.Read(head)
+			f.Close()
+		}
+		if head[0] != 'M' || head[1] != 'Z' {
+			err = errors.New("not an exe")
+		}
+	}
+	if err != nil || written <= 1<<20 || (size > 0 && written != size) {
 		_ = os.Remove(next)
-		writeError(w, errors.New("التحديث نزل ناقص، جرب تاني"))
+		writeError(w, bilingualError{"التحديث نزل ناقص، جرب تاني", "The update downloaded incomplete. Try again"})
 		return
 	}
 	script := filepath.Join(filepath.Dir(self), "pulsegrid-update.cmd")
-	body := fmt.Sprintf("@echo off\r\ntimeout /t 2 /nobreak >nul\r\nmove /y \"%s\" \"%s\" >nul\r\nstart \"\" \"%s\"\r\ndel \"%%~f0\"\r\n",
+	body := fmt.Sprintf("@echo off\r\nset /a tries=0\r\n:retry\r\ntimeout /t 1 /nobreak >nul\r\nmove /y \"%s\" \"%s\" >nul 2>&1\r\nif not errorlevel 1 goto done\r\nset /a tries+=1\r\nif %%tries%% lss 15 goto retry\r\n:done\r\nstart \"\" \"%s\"\r\ndel \"%%~f0\"\r\n",
 		next, self, self)
 	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
-		writeError(w, err)
+		writeError(w, bilingualError{"مش قادر أجهز خطوة استبدال البرنامج، جرب تاني", "Could not prepare the app replacement step. Try again"})
 		return
 	}
 	if err := exec.Command("cmd", "/c", "start", "", "/min", script).Start(); err != nil {
-		writeError(w, err)
+		writeError(w, bilingualError{"مش قادر أشغل خطوة استبدال البرنامج، جرب تاني", "Could not start the app replacement step. Try again"})
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
@@ -203,7 +202,7 @@ func (a *app) update(w http.ResponseWriter, r *http.Request) {
 // normal installed app and updates replace that one copy.
 func (a *app) install(w http.ResponseWriter, r *http.Request) {
 	if runtime.GOOS != "windows" {
-		writeError(w, errors.New("التثبيت شغال على نسخة ويندوز بس"))
+		writeError(w, bilingualError{"التثبيت شغال على نسخة ويندوز بس", "Install works on the Windows version only"})
 		return
 	}
 	self, err := os.Executable()
@@ -213,7 +212,7 @@ func (a *app) install(w http.ResponseWriter, r *http.Request) {
 	}
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
-		writeError(w, errors.New("مش قادر أعرف مكان التثبيت على الجهاز ده"))
+		writeError(w, bilingualError{"مش قادر أعرف مكان التثبيت على الجهاز ده", "Could not find where to install on this device"})
 		return
 	}
 	dir := filepath.Join(base, "PulseGrid")
@@ -229,7 +228,7 @@ func (a *app) install(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := os.WriteFile(target, data, 0o755); err != nil {
-			writeError(w, errors.New("مش قادر أنسخ البرنامج لمكان التثبيت، اقفل أي نسخة تانية شغالة وجرب"))
+			writeError(w, bilingualError{"مش قادر أنسخ البرنامج لمكان التثبيت، اقفل أي نسخة تانية شغالة وجرب", "Could not copy the app to the install folder. Close any other running copy and try again"})
 			return
 		}
 	}
@@ -237,7 +236,7 @@ func (a *app) install(w http.ResponseWriter, r *http.Request) {
 		`$m="$env:APPDATA\Microsoft\Windows\Start Menu\Programs\PulseGrid.lnk";$s=(New-Object -ComObject WScript.Shell).CreateShortcut($m);$s.TargetPath="%s";$s.WorkingDirectory="%s";$s.Save()`,
 		target, dir, target, dir)
 	if err := exec.Command("powershell", "-NoProfile", "-Command", shortcut).Run(); err != nil {
-		writeError(w, errors.New("البرنامج اتثبت بس الاختصار ما اتعملش"))
+		writeError(w, bilingualError{"البرنامج اتثبت بس الاختصار ما اتعملش", "Installed, but the shortcut could not be created"})
 		return
 	}
 	writeJSON(w, map[string]string{"ok": "1", "path": target})
