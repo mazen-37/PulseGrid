@@ -31,7 +31,8 @@ function renderFeedback(){
       <div class="row" style="margin-top:12px">
         <button class="btn primary" type="submit">${esc(L("ابعت","Send"))}</button>
         ${admin ? `<button class="btn ghost small" type="button" id="fbAdminBtn">${esc(L("اخرج من وضع مازن","Leave owner mode"))}</button>`
-          : `<input id="fbAdminPassword" type="password" placeholder="${esc(L("كلمة سر مازن","Owner password"))}" style="max-width:220px">
+          : `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)">${esc(L("كلمة سر مازن","Owner password"))}
+               <input id="fbAdminPassword" type="password" autocomplete="current-password" placeholder="••••••••" style="max-width:220px"></label>
              <button class="btn ghost small" type="button" id="fbAdminBtn">${esc(L("دخول وضع مازن","Owner mode"))}</button>`}
       </div>
     </form>
