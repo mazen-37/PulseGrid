@@ -17,13 +17,25 @@ import (
 
 // version is bumped for every release; the app compares it with the latest
 // GitHub release of Mazen's own repository to offer an in-place update.
-const version = "1.2.8"
+const version = "0.9.0-beta"
 
 const updateRepo = "mazen-37/pulsegrid"
 
 func newerVersion(latest, current string) bool {
+	// Version numbering restarted below 1.0.0 for the beta line, so a beta
+	// release is newer than the old 1.x builds, and a future 1.0.0 release
+	// is newer than any beta.
+	latestBeta := strings.Contains(latest, "-beta")
+	currentBeta := strings.Contains(current, "-beta")
+	if latestBeta && !currentBeta {
+		return true
+	}
+	if currentBeta && !latestBeta {
+		return true
+	}
 	parse := func(v string) []int {
-		parts := strings.Split(strings.TrimPrefix(strings.TrimSpace(v), "v"), ".")
+		v = strings.Split(strings.TrimPrefix(strings.TrimSpace(v), "v"), "-")[0]
+		parts := strings.Split(v, ".")
 		nums := make([]int, 3)
 		for i, part := range parts {
 			if i > 2 {

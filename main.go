@@ -2,12 +2,13 @@ package main
 
 import (
 	"crypto/rand"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -18,8 +19,8 @@ import (
 	"time"
 )
 
-//go:embed ui.html
-var uiHTML []byte
+//go:embed ui-dist
+var uiDist embed.FS
 
 //go:embed qrcode.min.js
 var qrJS []byte
@@ -93,6 +94,7 @@ func openBrowser(url string) {
 func (a *app) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.index)
+	mux.HandleFunc("/assets/", a.asset)
 	mux.HandleFunc("/feedback.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -181,8 +183,27 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	data, err := uiDist.ReadFile("ui-dist/index.html")
+	if err != nil {
+		http.Error(w, "missing interface", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(uiHTML)
+	_, _ = w.Write(data)
+}
+
+func (a *app) asset(w http.ResponseWriter, r *http.Request) {
+	data, err := fs.ReadFile(uiDist, "ui-dist"+r.URL.Path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, ".js") {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	} else if strings.HasSuffix(r.URL.Path, ".css") {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	}
+	_, _ = w.Write(data)
 }
 
 func writeJSON(w http.ResponseWriter, value any) {

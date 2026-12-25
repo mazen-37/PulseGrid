@@ -697,7 +697,8 @@ func TestAppLoginFlow(t *testing.T) {
 }
 
 func TestVersionCompare(t *testing.T) {
-	if !newerVersion("v1.1.0", "1.0.0") || newerVersion("v1.0.0", "1.0.0") || newerVersion("v0.9.9", "1.0.0") {
+	if !newerVersion("v0.9.0-beta", "1.2.8") || !newerVersion("v1.0.0", "0.9.0-beta") ||
+		!newerVersion("v0.9.1-beta", "0.9.0-beta") || newerVersion("v0.9.0-beta", "0.9.0-beta") {
 		t.Fatal("version comparison is wrong")
 	}
 }
