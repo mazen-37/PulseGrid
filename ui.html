@@ -764,13 +764,31 @@ function openWifiEdit(domain, ssid){
         <label>${esc(t().wifiName)}</label>
         <input id="wifiSsid" value="${esc(ssid)}" maxlength="32" required>
         <label>${esc(t().wifiPass)}</label>
-        <input id="wifiPassword" type="password" autocomplete="new-password">
+        <div class="row">
+          <input id="wifiPassword" type="password" autocomplete="new-password" style="flex:1">
+          <button type="button" class="btn ghost small" id="wifiShow">${esc(t().show)}</button>
+        </div>
+        <p class="hint" id="wifiPassHint"></p>
         <div class="row form-actions">
           <button type="button" class="btn ghost" id="wifiCancel">${esc(t().cancel)}</button>
           <button class="btn primary" type="submit">${esc(t().save)}</button>
         </div>
       </form>
     </div></div>`;
+  $("wifiShow").addEventListener("click", () => {
+    const field = $("wifiPassword");
+    field.type = field.type === "password" ? "text" : "password";
+    $("wifiShow").textContent = field.type === "password" ? t().show : t().hide;
+    field.focus();
+  });
+  api("/api/wifi-password", {domain}).then(result => {
+    if(result.password){
+      $("wifiPassword").value = result.password;
+      $("wifiPassHint").textContent = lang === "ar" ? "ده الباسورد الحالي المحفوظ عندك مشفر" : "This is the current password saved encrypted on your device";
+    }else{
+      $("wifiPassHint").textContent = lang === "ar" ? "اكتب الباسورد الحالي مرة واحدة وهيتحفظ مشفر ويبانلك بعد كده" : "Type the current password once and it will be saved encrypted for next time";
+    }
+  }).catch(() => {});
   $("wifiCancel").addEventListener("click", closeModal);
   $("wifiForm").addEventListener("submit", async event => {
     event.preventDefault();
@@ -1156,6 +1174,8 @@ function openGuestQR(){
     event.preventDefault();
     const clean = v => v.replace(/([\\;,:"])/g, "\\$1");
     const payload = `WIFI:T:WPA;S:${clean($("qrSsid").value)};P:${clean($("qrPassword").value)};;`;
+    const net = status.networks.find(n => n.ssid === $("qrSsid").value);
+    if(net && net.domain) api("/api/wifi-password", {domain:net.domain, password:$("qrPassword").value}).catch(() => {});
     const qr = qrcode(0, "M"); qr.addData(payload); qr.make();
     $("qrOut").innerHTML = qr.createSvgTag({cellSize:6, margin:12, scalable:true});
     $("qrOut").querySelector("svg").style.cssText = "width:220px;height:220px;background:#fff;border-radius:10px";
