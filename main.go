@@ -1,0 +1,688 @@
+package main
+
+import (
+	"crypto/rand"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed ui.html
+var uiHTML []byte
+
+const sessionLifetime = 30 * time.Minute
+
+type session struct {
+	client  *routerClient
+	profile profile
+	expires time.Time
+}
+
+type app struct {
+	store    *profileStore
+	mu       sync.Mutex
+	sessions map[string]*session
+	server   *http.Server
+	unlocked bool
+}
+
+func main() {
+	store, err := openProfileStore()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "PulseGrid:", err)
+		os.Exit(1)
+	}
+	a := &app{store: store, sessions: map[string]*session{}}
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "PulseGrid:", err)
+		os.Exit(1)
+	}
+	a.server = &http.Server{
+		Handler:           a.routes(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	url := "http://" + listener.Addr().String() + "/"
+	fmt.Println("PulseGrid شغال على", url)
+	if os.Getenv("PULSEGRID_NO_BROWSER") != "1" {
+		go func() {
+			time.Sleep(350 * time.Millisecond)
+			openBrowser(url)
+		}()
+	}
+	if err := a.server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		fmt.Fprintln(os.Stderr, "PulseGrid:", err)
+		os.Exit(1)
+	}
+}
+
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	_ = cmd.Start()
+}
+
+func (a *app) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", a.index)
+	mux.HandleFunc("/api/models", a.listModels)
+	mux.HandleFunc("/api/routers", a.routers)
+	mux.HandleFunc("/api/routers/delete", a.deleteRouter)
+	mux.HandleFunc("/api/login", a.login)
+	mux.HandleFunc("/api/logout", a.logout)
+	mux.HandleFunc("/api/status", a.status)
+	mux.HandleFunc("/api/reserve", a.reserve)
+	mux.HandleFunc("/api/unreserve", a.unreserve)
+	mux.HandleFunc("/api/reboot", a.reboot)
+	mux.HandleFunc("/api/block", a.block)
+	mux.HandleFunc("/api/wifi", a.wifi)
+	mux.HandleFunc("/api/forward", a.forward)
+	mux.HandleFunc("/api/unforward", a.unforward)
+	mux.HandleFunc("/api/wifi-enabled", a.wifiEnabled)
+	mux.HandleFunc("/api/qos", a.qos)
+	mux.HandleFunc("/api/dns", a.dns)
+	mux.HandleFunc("/api/ping", a.ping)
+	mux.HandleFunc("/api/speedtest", a.speedtest)
+	mux.HandleFunc("/api/wol", a.wol)
+	mux.HandleFunc("/api/diagnostics", a.diagnostics)
+	mux.HandleFunc("/api/quit", a.quit)
+	mux.HandleFunc("/api/version", a.versionInfo)
+	mux.HandleFunc("/api/update-check", a.updateCheck)
+	mux.HandleFunc("/api/update", a.update)
+	mux.HandleFunc("/api/install", a.install)
+	mux.HandleFunc("/api/pin-status", a.pinStatus)
+	mux.HandleFunc("/api/pin-unlock", a.pinUnlock)
+	mux.HandleFunc("/api/pin-set", a.pinSet)
+	mux.HandleFunc("/api/forget-password", a.forgetPassword)
+	mux.HandleFunc("/api/router-pin", a.routerPIN)
+	return a.guard(mux)
+}
+
+// guard keeps the local interface reachable only from this machine's own page.
+func (a *app) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if host != "127.0.0.1" && host != "localhost" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") &&
+			r.URL.Path != "/api/pin-status" && r.URL.Path != "/api/pin-unlock" && r.URL.Path != "/api/version" {
+			if record, err := loadPIN(); err == nil && record != nil && !a.unlocked {
+				writeError(w, errors.New("البرنامج مقفول بالرقم السري"))
+				return
+			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.Method != http.MethodGet {
+			if r.Header.Get("X-PulseGrid") != "1" {
+				writeError(w, errors.New("طلب مش مظبوط"))
+				return
+			}
+			if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
+				writeError(w, errors.New("طلب مش مظبوط"))
+				return
+			}
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *app) index(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(uiHTML)
+}
+
+func writeJSON(w http.ResponseWriter, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}
+
+func readJSON(r *http.Request, target any) error {
+	data, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	if err != nil {
+		return errors.New("البيانات اللي وصلت مش مظبوطة")
+	}
+	if len(data) == 0 {
+		data = []byte("{}")
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		return errors.New("البيانات اللي وصلت مش مظبوطة")
+	}
+	return nil
+}
+
+func (a *app) listModels(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, models)
+}
+
+func (a *app) routers(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, a.store.list())
+	case http.MethodPost:
+		var p profile
+		if err := readJSON(r, &p); err != nil {
+			writeError(w, err)
+			return
+		}
+		saved, err := a.store.upsert(p)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, saved)
+	default:
+		writeError(w, errors.New("طلب مش مظبوط"))
+	}
+}
+
+func (a *app) deleteRouter(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ID string `json:"id"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := a.store.remove(body.ID); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) login(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		RouterID  string `json:"routerId"`
+		Password  string `json:"password"`
+		Remember  bool   `json:"remember"`
+		RouterPIN string `json:"routerPin"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	p, ok := a.store.get(body.RouterID)
+	if !ok {
+		writeError(w, errors.New("اختار راوتر الأول"))
+		return
+	}
+	if !modelSupported(p.Model) {
+		writeError(w, errors.New("الموديل ده لسه مش مدعوم"))
+		return
+	}
+	if p.PINHash != "" && hashPIN(p.PINSalt, body.RouterPIN) != p.PINHash {
+		writeError(w, errors.New("الرقم السري بتاع الراوتر ده غلط"))
+		return
+	}
+	if body.Password == "" && p.PasswordEnc != "" {
+		saved, err := decryptSecret(p.PasswordEnc)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		body.Password = saved
+	}
+	if body.Password == "" {
+		writeError(w, errors.New("اكتب كلمة سر الراوتر"))
+		return
+	}
+	client := newRouterClient(p.Username, body.Password, p.Host)
+	if err := client.login(); err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Remember {
+		if sealed, err := encryptSecret(body.Password); err == nil {
+			p.PasswordEnc = sealed
+			_, _ = a.store.upsert(p)
+		}
+	}
+	token := newToken()
+	a.mu.Lock()
+	a.sessions[token] = &session{client: client, profile: p, expires: time.Now().Add(sessionLifetime)}
+	a.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{
+		Name: "pulsegrid_session", Value: token, Path: "/",
+		HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		MaxAge: int(sessionLifetime.Seconds()),
+	})
+	p.SavedPassword = p.PasswordEnc != ""
+	p.PasswordEnc = ""
+	p.PINSet = p.PINHash != ""
+	p.PINSalt = ""
+	p.PINHash = ""
+	writeJSON(w, map[string]any{"ok": true, "router": p})
+}
+
+func (a *app) forgetPassword(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		RouterID string `json:"routerId"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	p, ok := a.store.get(body.RouterID)
+	if !ok {
+		writeError(w, errors.New("اختار راوتر الأول"))
+		return
+	}
+	a.store.mu.Lock()
+	for i := range a.store.profiles {
+		if a.store.profiles[i].ID == p.ID {
+			a.store.profiles[i].PasswordEnc = ""
+		}
+	}
+	err := a.store.saveLocked()
+	a.store.mu.Unlock()
+	if err != nil {
+		writeError(w, errors.New("مش قادر أمسح كلمة السر المحفوظة"))
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func newToken() string {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return newID() + newID()
+	}
+	return hex.EncodeToString(buf)
+}
+
+func (a *app) currentSession(r *http.Request) (*session, error) {
+	cookie, err := r.Cookie("pulsegrid_session")
+	if err != nil || cookie.Value == "" {
+		return nil, errors.New("ادخل على الراوتر الأول")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s, ok := a.sessions[cookie.Value]
+	if !ok {
+		return nil, errors.New("ادخل على الراوتر الأول")
+	}
+	if time.Now().After(s.expires) {
+		delete(a.sessions, cookie.Value)
+		go s.client.logout()
+		return nil, errors.New("الجلسة خلصت، ادخل على الراوتر تاني")
+	}
+	s.expires = time.Now().Add(sessionLifetime)
+	return s, nil
+}
+
+func (a *app) logout(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie("pulsegrid_session"); err == nil {
+		a.mu.Lock()
+		s := a.sessions[cookie.Value]
+		delete(a.sessions, cookie.Value)
+		a.mu.Unlock()
+		if s != nil {
+			s.client.logout()
+		}
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: "pulsegrid_session", Value: "", Path: "/",
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1,
+	})
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) status(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	status, err := s.client.status()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"router": s.profile, "status": status})
+}
+
+func (a *app) reserve(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		MAC string `json:"mac"`
+		IP  string `json:"ip"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.reserve(body.MAC, body.IP); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) unreserve(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		MAC string `json:"mac"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.unreserve(body.MAC); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) block(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		MAC   string `json:"mac"`
+		Block bool   `json:"block"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.setBlocked(body.MAC, body.Block); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) wifi(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Domain   string `json:"domain"`
+		SSID     string `json:"ssid"`
+		Password string `json:"password"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.setWifi(body.Domain, body.SSID, body.Password); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) forward(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Name     string `json:"name"`
+		IP       string `json:"ip"`
+		Protocol string `json:"protocol"`
+		External int    `json:"external"`
+		Internal int    `json:"internal"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.addForward(body.Name, body.IP, body.Protocol, body.External, body.Internal); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) unforward(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Domain string `json:"domain"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.removeForward(body.Domain); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) wifiEnabled(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Domain string `json:"domain"`
+		On     bool   `json:"on"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.setWifiEnabled(body.Domain, body.On); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) qos(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		MAC     string `json:"mac"`
+		Level   int    `json:"level"`
+		CapMbps int    `json:"capMbps"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.setDeviceQoS(body.MAC, body.Level, body.CapMbps); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) ping(w http.ResponseWriter, r *http.Request) {
+	ms, err := pingHost("1.1.1.1:53")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]int64{"ms": ms})
+}
+
+func (a *app) speedtest(w http.ResponseWriter, r *http.Request) {
+	mbps, err := speedTest()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]float64{"mbps": mbps})
+}
+
+func (a *app) wol(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		MAC string `json:"mac"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := wakeOnLAN(body.MAC); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) reboot(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.reboot(); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) diagnostics(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	report, err := s.client.diagnostics()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="pulsegrid-diagnostics.json"`)
+	writeJSON(w, report)
+}
+
+func (a *app) quit(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]bool{"ok": true})
+	go func() {
+		time.Sleep(250 * time.Millisecond)
+		_ = a.server.Close()
+	}()
+}
+
+func (a *app) dns(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Primary   string `json:"primary"`
+		Secondary string `json:"secondary"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.setDNS(body.Primary, body.Secondary); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) routerPIN(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		RouterID string `json:"routerId"`
+		Current  string `json:"current"`
+		PIN      string `json:"pin"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	p, ok := a.store.get(body.RouterID)
+	if !ok {
+		writeError(w, errors.New("اختار راوتر الأول"))
+		return
+	}
+	if p.PINHash != "" && hashPIN(p.PINSalt, body.Current) != p.PINHash {
+		writeError(w, errors.New("الرقم السري الحالي بتاع الراوتر غلط"))
+		return
+	}
+	if body.PIN != "" && (len(body.PIN) < 4 || len(body.PIN) > 12) {
+		writeError(w, errors.New("الرقم السري لازم يكون من 4 لحد 12 رقم أو حرف"))
+		return
+	}
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+	for i := range a.store.profiles {
+		if a.store.profiles[i].ID != p.ID {
+			continue
+		}
+		if body.PIN == "" {
+			a.store.profiles[i].PINSalt = ""
+			a.store.profiles[i].PINHash = ""
+		} else {
+			saltBytes := make([]byte, 16)
+			if _, err := rand.Read(saltBytes); err != nil {
+				writeError(w, err)
+				return
+			}
+			salt := hex.EncodeToString(saltBytes)
+			a.store.profiles[i].PINSalt = salt
+			a.store.profiles[i].PINHash = hashPIN(salt, body.PIN)
+		}
+	}
+	if err := a.store.saveLocked(); err != nil {
+		writeError(w, errors.New("مش قادر أحفظ الرقم السري"))
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
