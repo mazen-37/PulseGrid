@@ -167,7 +167,7 @@ canvas.chart{width:100%;height:190px;display:block}
       <button class="quit" id="installBtn"><span>ثبته على الجهاز</span></button>
       <button class="quit" id="updateBtn"><span>دور على تحديث</span></button>
       <button class="quit" id="quitBtn"><span id="quitLabel">إغلاق البرنامج</span></button>
-      <div class="credit"><bdi>By Mazen الفنان</bdi></div>
+      <div class="credit"><bdi>By Mazen الفنان</bdi> · <span id="versionLabel"></span></div>
     </div>
   </aside>
   <main class="main">
@@ -1561,6 +1561,7 @@ async function setRouterPIN(profile){
 }
 $("pinBtn").addEventListener("click", async () => {
   try{
+    try{ const v = await api("/api/version"); $("versionLabel").textContent = "v" + v.version; }catch(e){}
     const state = await api("/api/pin-status");
     const current = state.set ? prompt(lang === "ar" ? "الرقم السري الحالي بتاع البرنامج" : "Current app PIN") : "";
     if(current === null) return;
@@ -1600,6 +1601,7 @@ $("quitBtn").addEventListener("click", async () => {
 });
 (async () => {
   try{
+    try{ const v = await api("/api/version"); $("versionLabel").textContent = "v" + v.version; }catch(e){}
     const state = await api("/api/pin-status");
     if(state.set && !state.unlocked){ render(); showLock(); return; }
     await boot();
