@@ -211,10 +211,19 @@ func writeJSON(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+type bilingualError struct{ ar, en string }
+
+func (e bilingualError) Error() string { return e.ar }
+
 func writeError(w http.ResponseWriter, err error) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusBadRequest)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+	body := map[string]string{"error": err.Error()}
+	if be, ok := err.(bilingualError); ok {
+		body["error_ar"] = be.ar
+		body["error_en"] = be.en
+	}
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 func readJSON(r *http.Request, target any) error {
