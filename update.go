@@ -17,7 +17,7 @@ import (
 
 // version is bumped for every release; the app compares it with the latest
 // GitHub release of Mazen's own repository to offer an in-place update.
-const version = "1.0.3"
+const version = "1.1.0"
 
 const updateRepo = "mazen-37/pulsegrid"
 
