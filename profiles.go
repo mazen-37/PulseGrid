@@ -71,9 +71,19 @@ var models = []modelInfo{
 	{Model: "FiberHome HG6145F", Host: "192.168.1.1", Supported: false},
 }
 
+// normalizeModel drops the brand word and case so a profile saved as
+// "HG8145V5" still matches the catalog entry "Huawei HG8145V5".
+func normalizeModel(model string) string {
+	parts := strings.Fields(strings.ToLower(strings.TrimSpace(model)))
+	if len(parts) > 1 {
+		parts = parts[1:]
+	}
+	return strings.Join(parts, " ")
+}
+
 func modelSupported(model string) bool {
 	for _, m := range models {
-		if m.Model == model {
+		if normalizeModel(m.Model) == normalizeModel(model) {
 			return m.Supported
 		}
 	}

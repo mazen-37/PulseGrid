@@ -1365,7 +1365,18 @@ var dnsTreeRe = regexp.MustCompile(`set\.cgi\?x=([A-Za-z0-9_.]+)`)
 // dnsPage finds the router's own DNS or DHCP server page through its menu
 // and reads the field names from that page's JavaScript.
 func (c *routerClient) dnsPage() (string, map[string]bool, bool) {
-	for _, entry := range c.menuPages() {
+	entries := c.menuPages()
+	// Known LAN/DHCP pages on Huawei fiber builds, in case the menu names
+	// them differently or the menu itself does not load.
+	for _, known := range []string{
+		"html/bbsp/dhcpservercfg/dhcp2.asp",
+		"html/bbsp/dhcpserver/dhcpserver.asp",
+		"html/bbsp/dns/dns.asp",
+		"html/bbsp/staticdns/staticdns.asp",
+	} {
+		entries = append(entries, map[string]string{"name": "dns dhcpserver", "page": known})
+	}
+	for _, entry := range entries {
 		text := strings.ToLower(entry["name"] + " " + entry["page"])
 		if !strings.Contains(text, "dns") && !strings.Contains(text, "dhcpserver") && !strings.Contains(text, "dhcp server") {
 			continue
@@ -1387,7 +1398,11 @@ func (c *routerClient) dnsPage() (string, map[string]bool, bool) {
 				fields[m[1]] = true
 			}
 		}
-		if len(fields) > 0 && dnsTreeRe.MatchString(body) {
+		// Some builds name the fields only inside a constructor object.
+		for _, m := range regexp.MustCompile(`"([A-Za-z0-9_]*[Dd][Nn][Ss][A-Za-z0-9_]*)"`).FindAllStringSubmatch(body, -1) {
+			fields[m[1]] = true
+		}
+		if len(fields) > 0 {
 			return page, fields, true
 		}
 	}
@@ -1413,7 +1428,10 @@ func (c *routerClient) setDNS(primary, secondary string) error {
 	if err != nil {
 		return err
 	}
-	tree := dnsTreeRe.FindStringSubmatch(body)[1]
+	tree := "InternetGatewayDevice.LANDevice.1.LANHostConfigManagement"
+	if m := dnsTreeRe.FindStringSubmatch(body); m != nil {
+		tree = m[1]
+	}
 	values := url.Values{}
 	for field := range fields {
 		lower := strings.ToLower(field)
