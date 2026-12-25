@@ -206,7 +206,7 @@ ar: {
   removeAsk:"تحذف ملف الراوتر ده؟",
   loginTitle:"دخول الراوتر", loginHint:"اكتب كلمة سر صفحة الراوتر اللي على الملصق، مش هتتحفظ على الجهاز",
   password:"كلمة السر", loginBtn:"ادخل", loggingIn:"بدخل على الراوتر", show:"إظهار", hide:"إخفاء",
-  refresh:"تحديث", refreshing:"بحدّث", logout:"خروج",
+  refresh:"حدّث البيانات", refreshing:"بحدّث", logout:"خروج",
   notConnected:"لسه ما دخلتش على راوتر", notConnectedHint:"اختار راوتر من قائمة الراوترات وادخل عليه، أو جرّب الوضع التجريبي",
   goRouters:"روح للراوترات",
   internet:"الإنترنت", fiber:"إشارة الفايبر", connectedDevices:"الأجهزة المتصلة", uptime:"شغال من",
@@ -279,7 +279,7 @@ en: {
   removeAsk:"Delete this router profile?",
   loginTitle:"Router sign-in", loginHint:"Enter the router page password from the sticker. It is not saved on this device",
   password:"Password", loginBtn:"Connect", loggingIn:"Connecting to the router", show:"Show", hide:"Hide",
-  refresh:"Refresh", refreshing:"Refreshing", logout:"Disconnect",
+  refresh:"Refresh data", refreshing:"Refreshing", logout:"Disconnect",
   notConnected:"No router connected yet", notConnectedHint:"Pick a router from the list and connect, or try demo mode",
   goRouters:"Go to routers",
   internet:"Internet", fiber:"Fiber signal", connectedDevices:"Connected devices", uptime:"Uptime",
@@ -448,6 +448,7 @@ function renderChrome(){
     mode === "real" ? `${t().modeLive}${connectedProfile ? " · " + connectedProfile.name : ""}` :
     mode === "demo" ? t().modeDemo : t().modeNone;
   const actions = [];
+  actions.push(`<button class="btn ghost" id="topUpdateBtn">${esc(lang === "ar" ? "تحديث البرنامج" : "App update")}</button>`);
   if(mode === "real"){
     actions.push(`<button class="btn ghost" id="refreshBtn">${esc(t().refresh)}</button>`);
     actions.push(`<button class="btn ghost" id="logoutBtn">${esc(t().logout)}</button>`);
@@ -455,6 +456,7 @@ function renderChrome(){
     actions.push(`<button class="btn ghost" id="demoExitBtn">${esc(t().demoExit)}</button>`);
   }
   $("topActions").innerHTML = actions.join("");
+  $("topUpdateBtn").addEventListener("click", () => $("updateBtn").click());
   const refreshBtn = $("refreshBtn");
   if(refreshBtn) refreshBtn.addEventListener("click", refreshStatus);
   const logoutBtn = $("logoutBtn");
@@ -1653,6 +1655,7 @@ async function boot(){
   render();
 }
 const WHATS_NEW = {
+  "1.1.1": ["زر تحديث البرنامج بقى فوق كمان، وزر تحديث البيانات اتسمى باسمه عشان ما يتلخبطوش"],
   "1.1.0": ["جدولة الواي فاي بقت أوضح، من ساعة لساعة أو كل يوم الساعة كذا مع اختيار الأيام",
     "مكان الجدولة والتنبيهات والنسخة الاحتياطية اتنظم وبقى كل حاجة في قسمها",
     "رقم الإصدار بقى باين فوق جنب اسم البرنامج",
