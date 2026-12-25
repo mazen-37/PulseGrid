@@ -17,7 +17,7 @@ import (
 
 // version is bumped for every release; the app compares it with the latest
 // GitHub release of Mazen's own repository to offer an in-place update.
-const version = "0.9.1-beta"
+const version = "0.9.2-beta"
 
 const displayVersion = version
 
