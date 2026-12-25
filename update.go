@@ -17,7 +17,12 @@ import (
 
 // version is bumped for every release; the app compares it with the latest
 // GitHub release of Mazen's own repository to offer an in-place update.
-const version = "0.9.0-beta"
+// The release tag keeps counting past the old 1.2.x builds so installs
+// from before the beta numbering can still see the update, while the
+// version shown in the app is the beta number.
+const version = "1.2.9"
+
+const displayVersion = "0.9.1-beta"
 
 const updateRepo = "mazen-37/pulsegrid"
 
@@ -55,8 +60,9 @@ func newerVersion(latest, current string) bool {
 }
 
 type releaseInfo struct {
-	Tag    string `json:"tag_name"`
-	Assets []struct {
+	Tag         string `json:"tag_name"`
+	PublishedAt string `json:"published_at"`
+	Assets      []struct {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
 		Size int64  `json:"size"`
@@ -65,8 +71,11 @@ type releaseInfo struct {
 
 func latestRelease() (*releaseInfo, string, int64, error) {
 	client := &http.Client{Timeout: 20 * time.Second}
+	// List releases instead of asking for "latest": GitHub picks the
+	// highest version number there, which hid the beta line behind the
+	// old 1.2.x builds. The newest published release is the update.
 	req, err := http.NewRequest(http.MethodGet,
-		"https://api.github.com/repos/"+updateRepo+"/releases/latest", nil)
+		"https://api.github.com/repos/"+updateRepo+"/releases?per_page=30", nil)
 	if err != nil {
 		return nil, "", 0, err
 	}
@@ -80,20 +89,40 @@ func latestRelease() (*releaseInfo, string, int64, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, "", 0, errors.New("صفحة التحديثات ردت بخطأ، جرب بعد شوية")
 	}
-	var release releaseInfo
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
+	var releases []releaseInfo
+	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
 		return nil, "", 0, errors.New("رد صفحة التحديثات مش مفهوم")
 	}
-	for _, asset := range release.Assets {
-		if asset.Name == "PulseGrid.exe" {
-			return &release, asset.URL, asset.Size, nil
+	var best *releaseInfo
+	bestURL := ""
+	var bestSize int64
+	for i := range releases {
+		for _, asset := range releases[i].Assets {
+			if asset.Name != "PulseGrid.exe" {
+				continue
+			}
+			if best == nil || releases[i].PublishedAt > best.PublishedAt {
+				best = &releases[i]
+				bestURL = asset.URL
+				bestSize = asset.Size
+			}
 		}
 	}
-	return &release, "", 0, nil
+	if best == nil {
+		return nil, "", 0, errors.New("صفحة التحديثات ردت بخطأ، جرب بعد شوية")
+	}
+	return best, bestURL, bestSize, nil
+}
+
+func shownVersion(tag string) string {
+	if strings.TrimPrefix(tag, "v") == version {
+		return displayVersion
+	}
+	return strings.TrimPrefix(tag, "v")
 }
 
 func (a *app) versionInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]string{"version": version})
+	writeJSON(w, map[string]string{"version": displayVersion})
 }
 
 func (a *app) updateCheck(w http.ResponseWriter, r *http.Request) {
@@ -103,7 +132,7 @@ func (a *app) updateCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{
-		"current": version, "latest": strings.TrimPrefix(release.Tag, "v"),
+		"current": displayVersion, "latest": shownVersion(release.Tag),
 		"available": newerVersion(release.Tag, version) && url != "",
 	})
 }
