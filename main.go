@@ -121,6 +121,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("/api/pin-set", a.pinSet)
 	mux.HandleFunc("/api/forget-password", a.forgetPassword)
 	mux.HandleFunc("/api/router-pin", a.routerPIN)
+	mux.HandleFunc("/api/wifi-password", a.wifiPassword)
 	return a.guard(mux)
 }
 
@@ -293,6 +294,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	p.PINSet = p.PINHash != ""
 	p.PINSalt = ""
 	p.PINHash = ""
+	p.WifiPasswords = nil
 	writeJSON(w, map[string]any{"ok": true, "router": p})
 }
 
@@ -463,6 +465,9 @@ func (a *app) wifi(w http.ResponseWriter, r *http.Request) {
 	if err := s.client.setWifi(body.Domain, body.SSID, body.Password); err != nil {
 		writeError(w, err)
 		return
+	}
+	if body.Password != "" {
+		a.saveWifiPassword(s.profile.ID, body.Domain, body.Password)
 	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
@@ -692,4 +697,56 @@ func (a *app) routerPIN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) saveWifiPassword(routerID, domain, password string) {
+	sealed, err := encryptSecret(password)
+	if err != nil {
+		return
+	}
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+	for i := range a.store.profiles {
+		if a.store.profiles[i].ID == routerID {
+			if a.store.profiles[i].WifiPasswords == nil {
+				a.store.profiles[i].WifiPasswords = map[string]string{}
+			}
+			a.store.profiles[i].WifiPasswords[domain] = sealed
+		}
+	}
+	_ = a.store.saveLocked()
+}
+
+// wifiPassword returns the saved Wi-Fi password for one network, or saves
+// the current one Mazen typed, so the edit box can show it masked.
+func (a *app) wifiPassword(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Domain   string `json:"domain"`
+		Password string `json:"password"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Password != "" {
+		a.saveWifiPassword(s.profile.ID, body.Domain, body.Password)
+		writeJSON(w, map[string]bool{"ok": true})
+		return
+	}
+	p, ok := a.store.get(s.profile.ID)
+	if !ok || p.WifiPasswords[body.Domain] == "" {
+		writeJSON(w, map[string]string{"password": ""})
+		return
+	}
+	plain, err := decryptSecret(p.WifiPasswords[body.Domain])
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"password": plain})
 }
