@@ -17,12 +17,9 @@ import (
 
 // version is bumped for every release; the app compares it with the latest
 // GitHub release of Mazen's own repository to offer an in-place update.
-// The release tag keeps counting past the old 1.2.x builds so installs
-// from before the beta numbering can still see the update, while the
-// version shown in the app is the beta number.
-const version = "1.2.9"
+const version = "0.9.1-beta"
 
-const displayVersion = "0.9.1-beta"
+const displayVersion = version
 
 const updateRepo = "mazen-37/pulsegrid"
 
