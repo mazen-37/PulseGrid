@@ -15,18 +15,19 @@ import (
 // profile is one saved router. A saved password is stored encrypted only,
 // and the encrypted value never leaves the app in API responses.
 type profile struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	ISP           string `json:"isp"`
-	Model         string `json:"model"`
-	Host          string `json:"host"`
-	Username      string `json:"username"`
-	ISPAccount    string `json:"ispAccount"`
-	PasswordEnc   string `json:"passwordEnc,omitempty"`
-	SavedPassword bool   `json:"savedPassword"`
-	PINSalt       string `json:"pinSalt,omitempty"`
-	PINHash       string `json:"pinHash,omitempty"`
-	PINSet        bool   `json:"pinSet"`
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	ISP           string            `json:"isp"`
+	Model         string            `json:"model"`
+	Host          string            `json:"host"`
+	Username      string            `json:"username"`
+	ISPAccount    string            `json:"ispAccount"`
+	PasswordEnc   string            `json:"passwordEnc,omitempty"`
+	SavedPassword bool              `json:"savedPassword"`
+	PINSalt       string            `json:"pinSalt,omitempty"`
+	PINHash       string            `json:"pinHash,omitempty"`
+	PINSet        bool              `json:"pinSet"`
+	WifiPasswords map[string]string `json:"wifiPasswords,omitempty"`
 }
 
 type modelInfo struct {
@@ -183,6 +184,7 @@ func (s *profileStore) list() []profile {
 		item.PINSet = item.PINHash != ""
 		item.PINSalt = ""
 		item.PINHash = ""
+		item.WifiPasswords = nil
 		out[i] = item
 	}
 	return out
@@ -219,6 +221,9 @@ func (s *profileStore) upsert(p profile) (profile, error) {
 					p.PINSalt = s.profiles[i].PINSalt
 					p.PINHash = s.profiles[i].PINHash
 				}
+				if p.WifiPasswords == nil {
+					p.WifiPasswords = s.profiles[i].WifiPasswords
+				}
 				s.profiles[i] = p
 				found = true
 				break
@@ -236,6 +241,7 @@ func (s *profileStore) upsert(p profile) (profile, error) {
 	p.PINSet = p.PINHash != ""
 	p.PINSalt = ""
 	p.PINHash = ""
+	p.WifiPasswords = nil
 	return p, nil
 }
 
