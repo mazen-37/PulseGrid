@@ -14,10 +14,10 @@ async function loadFeedback(){
 function renderFeedback(){
   const admin = localStorage.getItem("pulsegrid-feedback-admin") || "";
   const items = feedbackItems || [];
-  $("content").innerHTML = `
+  $("view").innerHTML = `
   <section class="panel">
     <h2>${esc(L("ابعت اقتراح أو بلّغ عن مشكلة","Send a suggestion or report a bug"))}</h2>
-    <p class="hint">${esc(L("اللي تبعته بيبان هنا بحالته، ومازن هو اللي بيحدد الحالة","What you send shows here with its status, set by Mazen"))}</p>
+    <p class="hint">${esc(L("اللي تبعته بيبان هنا بحالته، والحالة بتتحدد من الإدارة","What you send shows here with its status, set by Mazen"))}</p>
     <form id="feedbackForm">
       <div class="grid-form">
         <label>${esc(L("النوع","Type"))}<select id="fbType">
@@ -30,10 +30,10 @@ function renderFeedback(){
         <textarea id="fbBody" rows="4" maxlength="2000" required style="width:100%;margin-top:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--text);font:inherit"></textarea></label>
       <div class="row" style="margin-top:12px">
         <button class="btn primary" type="submit">${esc(L("ابعت","Send"))}</button>
-        ${admin ? `<button class="btn ghost small" type="button" id="fbAdminBtn">${esc(L("اخرج من وضع مازن","Leave owner mode"))}</button>`
-          : `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)">${esc(L("كلمة سر مازن","Owner password"))}
+        ${admin ? `<button class="btn ghost small" type="button" id="fbAdminBtn">${esc(L("اخرج من وضع الإدارة","Leave owner mode"))}</button>`
+          : `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)">${esc(L("كلمة سر الإدارة","Owner password"))}
                <input id="fbAdminPassword" type="password" autocomplete="current-password" placeholder="••••••••" style="max-width:220px"></label>
-             <button class="btn ghost small" type="button" id="fbAdminBtn">${esc(L("دخول وضع مازن","Owner mode"))}</button>`}
+             <button class="btn ghost small" type="button" id="fbAdminBtn">${esc(L("دخول وضع الإدارة","Owner mode"))}</button>`}
       </div>
     </form>
   </section>
@@ -69,7 +69,7 @@ function renderFeedback(){
     const password = $("fbAdminPassword").value.trim();
     if(!password) return;
     localStorage.setItem("pulsegrid-feedback-admin", password);
-    try{ await loadFeedback(); render(); notice(L("أهلًا يا مازن","Welcome, Mazen"), "ok"); }
+    try{ await loadFeedback(); render(); notice(L("أهلًا بيك","Welcome, Mazen"), "ok"); }
     catch(e){ localStorage.removeItem("pulsegrid-feedback-admin"); notice(L("كلمة السر غلط","Wrong password"), "error"); }
   });
   document.querySelectorAll("[data-fb-status]").forEach(select =>
