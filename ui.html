@@ -1,0 +1,1592 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PulseGrid</title>
+<style>
+:root{
+  --bg:#0d1117; --side:#10151d; --panel:#151b24; --panel2:#1a222e;
+  --line:#26303d; --text:#e8edf3; --muted:#93a1b3; --faint:#647386;
+  --accent:#2fbf8f; --accent-dim:#173a2e; --cyan:#38b6c9;
+  --danger:#e5606d; --danger-dim:#3a1d22; --warn:#d9a441;
+  --radius:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+.app{display:flex;min-height:100vh}
+
+/* Sidebar */
+.side{width:232px;flex:0 0 232px;background:var(--side);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;padding:20px 14px 16px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 8px 18px;border-bottom:1px solid var(--line)}
+.mark{width:36px;height:36px;border-radius:9px;background:var(--accent-dim);border:1px solid #245c47;display:grid;place-items:center;flex:0 0 36px}
+.mark svg{display:block}
+.brand b{font-size:17px;letter-spacing:.2px;display:block;line-height:1.15}
+.brand span{color:var(--muted);font-size:12.5px}
+.nav{margin-top:16px;display:flex;flex-direction:column;gap:3px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:start;background:none;border:0;border-radius:8px;padding:10px 11px;color:var(--muted);font-size:14.5px}
+.nav button:hover{background:var(--panel);color:var(--text)}
+.nav button.active{background:var(--panel2);color:var(--text)}
+.nav button.active svg{color:var(--accent)}
+.nav svg{flex:0 0 18px}
+.side-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px}
+.lang-row{display:flex;gap:6px}
+.lang-row button{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 0;color:var(--muted);font-size:13.5px}
+.lang-row button.active{color:var(--text);border-color:#35506b;background:var(--panel2)}
+.quit{background:none;border:0;color:var(--faint);text-align:start;padding:2px 4px;font-size:13.5px}
+.quit:hover{color:var(--danger)}
+.credit{color:var(--faint);font-size:12.5px;padding:0 4px}
+
+/* Main */
+.main{flex:1;min-width:0;padding:26px 32px 44px;max-width:1180px}
+.topbar{display:flex;align-items:center;gap:14px;margin-bottom:22px;flex-wrap:wrap}
+.topbar h1{font-size:23px;margin:0;font-weight:650}
+.badge{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--muted);display:inline-flex;align-items:center;gap:7px}
+.badge i{width:7px;height:7px;border-radius:50%;background:var(--faint);display:block}
+.badge.live{color:#9fe3c6;border-color:#245c47}
+.badge.live i{background:var(--accent)}
+.badge.demo{color:#f0cd8a;border-color:#5c4a24}
+.badge.demo i{background:var(--warn)}
+.top-actions{margin-inline-start:auto;display:flex;gap:9px;flex-wrap:wrap}
+
+.btn{background:var(--accent);border:1px solid var(--accent);color:#06251a;font-weight:650;border-radius:8px;padding:9px 16px}
+.btn:hover{background:#3ccb9c}
+.btn.ghost{background:var(--panel);border-color:var(--line);color:var(--text);font-weight:550}
+.btn.ghost:hover{background:var(--panel2)}
+.btn.danger{background:var(--danger-dim);border-color:#5e2b33;color:#f2a7ae;font-weight:550}
+.btn.small{padding:6px 12px;font-size:13.5px;border-radius:7px}
+
+.notice{border:1px solid var(--line);border-radius:var(--radius);padding:12px 15px;margin-bottom:16px;line-height:1.65;background:var(--panel)}
+.notice.error{border-color:#5e2b33;background:var(--danger-dim);color:#f6cdd1}
+.notice.ok{border-color:#245c47;background:var(--accent-dim);color:#c9efdd}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+.panel h2{font-size:16.5px;margin:0 0 4px;font-weight:650}
+.panel .hint{color:var(--muted);margin:0 0 16px;line-height:1.65;font-size:14px}
+.empty{color:var(--muted);line-height:1.7;padding:8px 0}
+
+.router-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:16px}
+.router-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.router-card.selected{border-color:#2c5c48}
+.router-card h3{margin:0 0 3px;font-size:16.5px}
+.router-card .meta{color:var(--muted);font-size:13.5px;line-height:1.75}
+.router-card .meta b{color:var(--text);font-weight:550}
+.router-card .row{display:flex;gap:8px;margin-top:15px;flex-wrap:wrap}
+.unsupported{color:var(--warn);font-size:13px;margin-top:9px}
+
+form .fields{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+label{display:block;color:var(--muted);font-size:13.5px;margin-bottom:6px}
+input,select{width:100%;background:#0f141c;border:1px solid var(--line);border-radius:8px;padding:10px 12px;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+.form-actions{display:flex;gap:9px;margin-top:18px}
+
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.metric{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+.metric small{color:var(--muted);font-size:13px}
+.metric strong{display:block;font-size:24px;font-weight:650;margin:7px 0 3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.metric span{color:var(--muted);font-size:13px;line-height:1.6;display:block}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cols .panel{margin-bottom:0}
+.stack{display:flex;flex-direction:column;gap:16px}
+
+table{width:100%;border-collapse:collapse}
+th,td{text-align:start;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--muted);font-size:12.5px;font-weight:600}
+tr:last-child td{border-bottom:0}
+.mono{direction:ltr;text-align:left;font-family:Consolas,"Courier New",monospace;font-size:13px;color:#b9c6d6}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--faint);display:block}
+.pill.on{color:#9fe3c6}.pill.on i{background:var(--accent)}
+.search{max-width:320px;margin-bottom:14px}
+
+.net-row{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}
+.net-row:last-child{border-bottom:0}
+.net-row .grow{flex:1;min-width:0}
+.net-row b{font-size:15.5px}
+.net-row span{display:block;color:var(--muted);font-size:13px;margin-top:3px;line-height:1.6}
+.signal{height:6px;background:#232d3a;border-radius:99px;overflow:hidden;margin-top:8px;max-width:260px}
+.signal i{display:block;height:100%;background:var(--accent);border-radius:99px}
+
+.locked{display:flex;flex-wrap:wrap;gap:9px;margin-top:4px}
+.grid-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin-top:14px}
+.grid-form label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.locked-note{color:var(--muted);font-size:13.5px;line-height:1.65;margin:12px 0 0}
+
+.presets{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:16px}
+.preset{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:9px 15px}
+.preset.active{color:var(--text);border-color:#2c5c48;background:var(--accent-dim)}
+canvas.chart{width:100%;height:190px;display:block}
+.speed-row{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:14px}
+.speed-row small{color:var(--muted);font-size:13px;display:block}
+.speed-row strong{font-size:27px;font-weight:650;font-variant-numeric:tabular-nums}
+.speed-row strong em{font-style:normal;font-size:14px;color:var(--muted);font-weight:500}
+
+.modal-back{position:fixed;inset:0;background:rgba(5,8,12,.72);display:grid;place-items:center;padding:20px;z-index:20}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;width:min(430px,100%)}
+.modal h2{margin:0 0 6px;font-size:19px}
+.modal p{color:var(--muted);line-height:1.7;margin:0 0 16px;font-size:14px}
+.modal .form-actions{justify-content:flex-end}
+.hidden{display:none!important}
+
+@media(max-width:900px){
+  .metrics{grid-template-columns:1fr 1fr}
+  .cols{grid-template-columns:1fr}
+}
+@media(max-width:720px){
+  .side{width:64px;flex-basis:64px;padding:16px 9px}
+  .brand div,.nav button span,.credit,.quit span{display:none}
+  .nav button{justify-content:center}
+  .lang-row{flex-direction:column}
+  .main{padding:20px 16px 36px}
+  form .fields{grid-template-columns:1fr}
+  .metrics{grid-template-columns:1fr}
+  th.hide-s,td.hide-s{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2fbf8f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>
+      </div>
+      <div><b>PulseGrid</b><span id="brandSub">نبض الشبكة</span></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <div class="lang-row">
+        <button id="langAr">العربية</button>
+        <button id="langEn">English</button>
+      </div>
+      <button class="quit" id="pinBtn"><span>رقم سري للبرنامج</span></button>
+      <button class="quit" id="installBtn"><span>ثبته على الجهاز</span></button>
+      <button class="quit" id="updateBtn"><span>دور على تحديث</span></button>
+      <button class="quit" id="quitBtn"><span id="quitLabel">إغلاق البرنامج</span></button>
+      <div class="credit"><bdi>By Mazen الفنان</bdi></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <h1 id="viewTitle"></h1>
+      <span class="badge" id="modeBadge"><i></i><span id="modeText"></span></span>
+      <div class="top-actions" id="topActions"></div>
+    </div>
+    <div id="notice"></div>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="modalRoot"></div>
+
+<script src="/qrcode.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const STR = {
+ar: {
+  brandSub:"نبض الشبكة", quit:"إغلاق البرنامج",
+  nav:{routers:"الراوترات", control:"مركز التحكم", devices:"الأجهزة", wifi:"الواي فاي", diag:"التشخيص"},
+  modeNone:"مش متصل", modeLive:"متصل بالراوتر", modeDemo:"وضع تجريبي",
+  routersTitle:"الراوترات", addRouter:"ضيف راوتر", editRouter:"تعديل الراوتر",
+  routersHint:"كل راوتر له ملف ببياناته، اختار واحد وادخل عليه",
+  demoTitle:"الوضع التجريبي", demoHint:"شوف البرنامج بيشتغل إزاي من غير ما توصل راوتر، الأرقام اللي فيه للتجربة بس",
+  demoStart:"جرّب الوضع التجريبي", demoExit:"اخرج من التجريبي",
+  connect:"ادخل", edit:"تعديل", remove:"حذف", save:"حفظ", cancel:"إلغاء",
+  fName:"اسم الراوتر", fIsp:"شركة النت", fModel:"الموديل", fHost:"عنوان الراوتر",
+  fUser:"اسم مستخدم صفحة الراوتر", fAccount:"حساب شركة النت (اختياري)",
+  namePh:"راوتر البيت", ispPh:"WE", accountPh:"رقم الحساب أو اسم الدخول عند الشركة",
+  unsupported:"الموديل ده لسه مش مدعوم",
+  removeAsk:"تحذف ملف الراوتر ده؟",
+  loginTitle:"دخول الراوتر", loginHint:"اكتب كلمة سر صفحة الراوتر اللي على الملصق، مش هتتحفظ على الجهاز",
+  password:"كلمة السر", loginBtn:"ادخل", loggingIn:"بدخل على الراوتر", show:"إظهار", hide:"إخفاء",
+  refresh:"تحديث", refreshing:"بحدّث", logout:"خروج",
+  notConnected:"لسه ما دخلتش على راوتر", notConnectedHint:"اختار راوتر من قائمة الراوترات وادخل عليه، أو جرّب الوضع التجريبي",
+  goRouters:"روح للراوترات",
+  internet:"الإنترنت", fiber:"إشارة الفايبر", connectedDevices:"الأجهزة المتصلة", uptime:"شغال من",
+  externalIp:"العنوان الخارجي", noExternalIp:"مفيش عنوان خارجي ظاهر",
+  knownDevices:(a,b)=>`${a} جهاز معروف، ${b} عنوان ثابت`,
+  sinceReboot:"من آخر إعادة تشغيل",
+  day:"يوم", hour:"ساعة", minute:"دقيقة", and:"و",
+  wifiNetworks:"شبكات الواي فاي", wifiHint:"الشبكات اللي الراوتر بيبثها دلوقتي",
+  signalTitle:"قوة الإشارة", signalHint:"الأجهزة اللي على الواي فاي وسرعة اتصالها بالراوتر",
+  on:"شغالة", off:"مقفولة", channel:"قناة", auto:"تلقائي",
+  noNetworks:"مفيش شبكات ظاهرة للحساب ده", noWifiClients:"مفيش أجهزة واي فاي ظاهرة دلوقتي",
+  devicesTitle:"الأجهزة", devicesHint:"تقدر تثبّت عنوان IP لجهاز عشان ما يتغيرش كل مرة، أو تلغي التثبيت",
+  searchPh:"دوّر باسم الجهاز أو العنوان",
+  colDevice:"الجهاز", colIp:"العنوان", colMac:"MAC", colLink:"الاتصال", colState:"الحالة", colAction:"",
+  unnamed:"جهاز من غير اسم", online:"متصل", offline:"مش متصل",
+  reserve:"تثبيت IP", unreserve:"إلغاء التثبيت",
+  reserveAsk:ip=>`تثبّت عنوان ${ip} للجهاز ده؟`, unreserveAsk:"تلغي تثبيت عنوان الجهاز ده؟",
+  reservedOk:"اتثبّت عنوان الجهاز", unreservedOk:"اتلغى تثبيت عنوان الجهاز",
+  noDevices:"مفيش أجهزة ظاهرة", noMatch:"مفيش جهاز مطابق للبحث",
+  controlTitle:"تحكم أكتر", editWifi:"تغيير الاسم والباسورد", wifiName:"اسم الشبكة الجديد",
+  wifiPass:"باسورد جديد (سيبه فاضي لو مش هتغيره)", wifiSaved:"اتغيرت بيانات الشبكة، الأجهزة هتحتاج تدخل بالبيانات الجديدة",
+  block:"حظر", unblock:"فك الحظر", blocked:"محظور", blockAsk:"تحظر الجهاز ده من النت؟", unblockAsk:"تفك حظر الجهاز ده؟",
+  blockedOk:"اتحظر الجهاز", unblockedOk:"اتفك حظر الجهاز",
+  forwardsTitle:"فتح البورتات", forwardsHint:"بورت من بره البيت يوصل لجهاز عندك جوه، زي سيرفر لعبة أو كاميرا",
+  noForwards:"مفيش بورتات مفتوحة", addForward:"افتح بورت", fwdName:"اسم القاعدة", fwdIp:"عنوان الجهاز",
+  fwdExternal:"البورت الخارجي", fwdInternal:"البورت الداخلي", fwdProtocol:"النوع",
+  forwardOk:"اتفتح البورت", unforward:"حذف", unforwardAsk:"تحذف قاعدة البورت دي؟", unforwardOk:"اتحذفت قاعدة البورت",
+  qosNote:"تحديد سرعة جهاز وأوضاع QoS مش ظاهرين في صفحات حساب الراوتر الحالي، فمش هعملك زرار شكله شغال وهو مش شغال. ملف التشخيص فيه قائمة صفحات راوترك، ابعتهولي وأشوف لو فيه طريق ليهم",
+  notExposed:"مش متاحة لحساب الراوتر الحالي",
+  wifiOff:"اقفل الشبكة", wifiOn:"شغّل الشبكة", wifiStateOk:"اتغيرت حالة الشبكة",
+  qosBtn:"أولوية وسرعة", qosTitle:"أولوية الجهاز وحد سرعته", qosLevel:"الأولوية (7 أعلى حاجة)",
+  qosCap:"حد السرعة بالميجا (0 يعني من غير حد)", qosOk:"اتطبقت قاعدة الأولوية على الجهاز",
+  speedBtn:"اختبار سرعة النت", speedResult:v=>`سرعة التنزيل حوالي ${v} ميجا/ثانية`, testing:"بقيس",
+  aliasBtn:"اسم من عندي", aliasAsk:"اكتب اسم تعرف بيه الجهاز ده", newDevice:n=>`فيه ${n} جهاز جديد ظهر على شبكتك`,
+  exportCsv:"نزّل قائمة الأجهزة", wolBtn:"تشغيل عن بعد", wolOk:"اتبعتت إشارة التشغيل للجهاز",
+  fiberGood:"إشارة الفايبر كويسة", fiberWeak:"إشارة الفايبر ضعيفة، لو النت بيقطع كلم الشركة",
+  diagTitle:"التشخيص", diagHint:"ملف فيه حالة الراوتر وصفحاته، من غير باسوردات ولا أرقام سرية",
+  diagDownload:"نزّل ملف التشخيص", diagOk:"نزل ملف التشخيص",
+  rebootTitle:"إعادة تشغيل الراوتر", rebootHint:"النت هيقطع عن البيت كله كام دقيقة لحد ما الراوتر يقوم تاني",
+  rebootBtn:"إعادة التشغيل", rebootAsk:"تعيد تشغيل الراوتر دلوقتي؟",
+  rebootOk:"الراوتر بيبدأ إعادة التشغيل، استنى لما لمباته تثبت وبعدين حدّث",
+  routerInfo:"بيانات الراوتر", model:"الموديل", firmware:"إصدار النظام", host:"العنوان", isp:"شركة النت",
+  download:"تنزيل", upload:"رفع", mbps:"ميجا/ثانية",
+  presets:{balanced:"متوازن", gaming:"ألعاب", work:"شغل ومذاكرة", guest:"ضيوف", night:"ليل هادي"},
+  demoDevicesHint:"في الوضع التجريبي تقدر توقف جهاز أو تحدد سرعته وتشوف الفرق على طول",
+  pause:"إيقاف", resume:"تشغيل", cap:"حد السرعة", noCap:"من غير حد",
+  demoWifiHint:"في الوضع التجريبي تقدر تشغل الشبكة وتقفلها وتغير اسمها",
+  ssid:"اسم الشبكة",
+  demoDiagHint:"أدوات تجريبية، النتايج اللي هنا للعرض بس",
+  pingBtn:"جرّب Ping", pingResult:ms=>`الرد وصل في ${ms} مللي ثانية`,
+  savedOk:"اتحفظ ملف الراوتر", removedOk:"اتحذف ملف الراوتر",
+  partialWarning:"دخلت الراوتر، بس فيه صفحات مش متاحة على نسخته فبعض البيانات مش ظاهرة",
+  genericError:"حصلت مشكلة، جرب تاني",
+  quitAsk:"تقفل البرنامج؟", quitDone:"البرنامج اتقفل، تقدر تقفل الصفحة دي",
+  demoRouterName:"راوتر تجريبي"
+},
+en: {
+  brandSub:"Home router control", quit:"Quit",
+  nav:{routers:"Routers", control:"Control center", devices:"Devices", wifi:"Wi-Fi", diag:"Diagnostics"},
+  modeNone:"Not connected", modeLive:"Connected to router", modeDemo:"Demo mode",
+  routersTitle:"Routers", addRouter:"Add router", editRouter:"Edit router",
+  routersHint:"Each router keeps its own profile. Pick one and sign in",
+  demoTitle:"Demo mode", demoHint:"See how the app works without a router. The numbers in here are for trying things out",
+  demoStart:"Try demo mode", demoExit:"Leave demo",
+  connect:"Connect", edit:"Edit", remove:"Delete", save:"Save", cancel:"Cancel",
+  fName:"Router name", fIsp:"Internet provider", fModel:"Model", fHost:"Router address",
+  fUser:"Router page username", fAccount:"Provider account (optional)",
+  namePh:"Home router", ispPh:"WE", accountPh:"Account number or provider login",
+  unsupported:"This model is not supported yet",
+  removeAsk:"Delete this router profile?",
+  loginTitle:"Router sign-in", loginHint:"Enter the router page password from the sticker. It is not saved on this device",
+  password:"Password", loginBtn:"Connect", loggingIn:"Connecting to the router", show:"Show", hide:"Hide",
+  refresh:"Refresh", refreshing:"Refreshing", logout:"Disconnect",
+  notConnected:"No router connected yet", notConnectedHint:"Pick a router from the list and connect, or try demo mode",
+  goRouters:"Go to routers",
+  internet:"Internet", fiber:"Fiber signal", connectedDevices:"Connected devices", uptime:"Uptime",
+  externalIp:"External address", noExternalIp:"No external address shown",
+  knownDevices:(a,b)=>`${a} known devices, ${b} reserved addresses`,
+  sinceReboot:"Since the last restart",
+  day:"d", hour:"h", minute:"min", and:" ",
+  wifiNetworks:"Wi-Fi networks", wifiHint:"The networks the router is broadcasting right now",
+  signalTitle:"Signal strength", signalHint:"Devices on Wi-Fi and their link speed to the router",
+  on:"On", off:"Off", channel:"Channel", auto:"auto",
+  noNetworks:"No networks visible to this account", noWifiClients:"No Wi-Fi devices visible right now",
+  devicesTitle:"Devices", devicesHint:"Reserve an IP address for a device so it stays the same, or remove the reservation",
+  searchPh:"Search by device name or address",
+  colDevice:"Device", colIp:"Address", colMac:"MAC", colLink:"Connection", colState:"State", colAction:"",
+  unnamed:"Unnamed device", online:"Online", offline:"Offline",
+  reserve:"Reserve IP", unreserve:"Remove reservation",
+  reserveAsk:ip=>`Reserve ${ip} for this device?`, unreserveAsk:"Remove this device's reserved address?",
+  reservedOk:"Address reserved", unreservedOk:"Reservation removed",
+  noDevices:"No devices visible", noMatch:"No device matches the search",
+  controlTitle:"More control", editWifi:"Change name and password", wifiName:"New network name",
+  wifiPass:"New password (leave empty to keep it)", wifiSaved:"Network updated. Devices need the new details to reconnect",
+  block:"Block", unblock:"Unblock", blocked:"Blocked", blockAsk:"Block this device from the internet?", unblockAsk:"Unblock this device?",
+  blockedOk:"Device blocked", unblockedOk:"Device unblocked",
+  forwardsTitle:"Port forwarding", forwardsHint:"A port from outside reaches a device at home, like a game server or a camera",
+  noForwards:"No ports are open", addForward:"Open a port", fwdName:"Rule name", fwdIp:"Device address",
+  fwdExternal:"External port", fwdInternal:"Internal port", fwdProtocol:"Protocol",
+  forwardOk:"Port opened", unforward:"Delete", unforwardAsk:"Delete this port rule?", unforwardOk:"Port rule deleted",
+  qosNote:"Per-device speed caps and QoS modes do not appear in this router account's pages, so there is no pretend button for them. The diagnostics file lists your router pages; send it over and I will look for a way in",
+  notExposed:"Not available on this router account",
+  wifiOff:"Turn network off", wifiOn:"Turn network on", wifiStateOk:"Network state changed",
+  qosBtn:"Priority and speed", qosTitle:"Device priority and speed cap", qosLevel:"Priority (7 is highest)",
+  qosCap:"Speed cap in Mbps (0 means no cap)", qosOk:"Priority rule applied to the device",
+  speedBtn:"Test internet speed", speedResult:v=>`Download speed is about ${v} Mbps`, testing:"Measuring",
+  aliasBtn:"My name for it", aliasAsk:"Write a name you know this device by", newDevice:n=>`${n} new device(s) appeared on your network`,
+  exportCsv:"Download device list", wolBtn:"Wake up", wolOk:"Wake-up signal sent to the device",
+  fiberGood:"Fiber signal looks good", fiberWeak:"Fiber signal is weak. If the internet drops, call the provider",
+  diagTitle:"Diagnostics", diagHint:"A file with the router state and its pages, with passwords and serial numbers removed",
+  diagDownload:"Download diagnostics", diagOk:"Diagnostics downloaded",
+  rebootTitle:"Restart the router", rebootHint:"Internet drops for the whole home for a few minutes while the router starts again",
+  rebootBtn:"Restart", rebootAsk:"Restart the router now?",
+  rebootOk:"The router is restarting. Wait for its lights to settle, then refresh",
+  routerInfo:"Router details", model:"Model", firmware:"Firmware", host:"Address", isp:"Provider",
+  download:"Download", upload:"Upload", mbps:"Mbps",
+  presets:{balanced:"Balanced", gaming:"Gaming", work:"Work and study", guest:"Guests", night:"Quiet night"},
+  demoDevicesHint:"In demo mode you can pause a device or cap its speed and see the change right away",
+  pause:"Pause", resume:"Resume", cap:"Speed cap", noCap:"No cap",
+  demoWifiHint:"In demo mode you can switch a network on or off and rename it",
+  ssid:"Network name",
+  demoDiagHint:"Demo tools. Results here are for display only",
+  pingBtn:"Run ping", pingResult:ms=>`Reply in ${ms} ms`,
+  savedOk:"Router profile saved", removedOk:"Router profile deleted",
+  partialWarning:"Connected, but some pages are not available on this router build, so part of the data is missing",
+  genericError:"Something went wrong. Try again",
+  quitAsk:"Quit the app?", quitDone:"The app has closed. You can close this page",
+  demoRouterName:"Demo router"
+}};
+const ERR_EN = {
+  "مش قادر أوصل للراوتر، اتأكد إن اللاب على شبكة البيت":"Cannot reach the router. Make sure the laptop is on the home network",
+  "جلسة الراوتر انتهت أو الحساب ده مش مسموح له يشوف الصفحة دي":"The router session ended, or this account cannot see that page",
+  "دخول الراوتر مقفول مؤقتًا بعد محاولات غلط، استنى دقيقة وجرب تاني":"Router sign-in is locked for a bit after wrong attempts. Wait a minute and try again",
+  "ادخل على الراوتر الأول":"Connect to the router first",
+  "الجلسة خلصت، ادخل على الراوتر تاني":"The session ended. Connect to the router again",
+  "الموديل ده لسه مش مدعوم":"This model is not supported yet",
+  "اكتب كلمة سر الراوتر":"Enter the router password",
+  "اختار راوتر الأول":"Pick a router first",
+  "عنوان الراوتر مش مظبوط":"The router address does not look right",
+  "اكتب اسم للراوتر عشان تعرفه":"Give the router a name so you can tell it apart",
+  "اختار موديل الراوتر":"Pick the router model",
+  "اكتب اسم مستخدم صفحة الراوتر":"Enter the router page username",
+  "الراوتر ده مش موجود":"That router profile does not exist",
+  "مش قادر أحفظ بيانات الراوتر على الجهاز":"Could not save the router profile on this device",
+  "عنوان IP مش مظبوط":"That IP address does not look right",
+  "عنوان IP ده مش من شبكة الراوتر":"That IP address is not on the router network",
+  "الجهاز ده له عنوان ثابت من قبل":"This device already has a reserved address",
+  "عنوان IP ده محجوز لجهاز تاني":"That IP address is reserved for another device",
+  "الراوتر ما قبلش تثبيت العنوان":"The router did not accept the reservation",
+  "الجهاز ده مالوش عنوان ثابت":"This device has no reserved address",
+  "الراوتر ما قبلش إلغاء تثبيت العنوان":"The router did not accept removing the reservation",
+  "دخلت الراوتر بس صفحة معلومات الجهاز مش ظاهرة للحساب ده":"Signed in, but the device information page is not visible to this account",
+  "مش لاقي شبكة الراوتر الداخلية":"Could not find the router local network",
+  "بيانات شبكة الراوتر الداخلية مش مفهومة":"The router local network data could not be read",
+  "البيانات اللي وصلت مش مظبوطة":"The data sent was not valid",
+  "طلب مش مظبوط":"Invalid request"
+};
+
+let lang = localStorage.getItem("pulsegrid_lang") || "ar";
+let view = "routers";
+let mode = "none"; // none | real | demo
+let routers = [];
+let models = [];
+let editing = null; // profile being edited, or {} for new
+let connectedProfile = null;
+let status = null;
+let deviceSearch = "";
+
+const demo = {
+  preset: "balanced",
+  history: [],
+  devices: [
+    {nameAr:"اللاب", nameEn:"Laptop", ip:"192.168.100.20", mac:"8C:3B:AD:41:02:7E", link:"Wi-Fi 5", online:true, paused:false, cap:0, rssi:-44},
+    {nameAr:"التلفون", nameEn:"Phone", ip:"192.168.100.21", mac:"5A:9E:77:10:C4:31", link:"Wi-Fi 5", online:true, paused:false, cap:0, rssi:-57},
+    {nameAr:"التلفزيون", nameEn:"TV", ip:"192.168.100.22", mac:"B4:6D:83:9F:55:0A", link:"LAN1", online:true, paused:false, cap:25, rssi:null},
+    {nameAr:"الكونسول", nameEn:"Console", ip:"192.168.100.23", mac:"00:1D:D8:B7:42:19", link:"LAN2", online:false, paused:false, cap:0, rssi:null}
+  ],
+  networks: [
+    {ssid:"HomeNet", band:"2.4 GHz", channel:"9", on:true},
+    {ssid:"HomeNet-5G", band:"5 GHz", channel:"36", on:true}
+  ],
+  timer: null
+};
+const PRESET_SPEED = {balanced:[96,38], gaming:[64,30], work:[82,44], guest:[40,16], night:[22,9]};
+
+const t = () => STR[lang];
+function errText(message){
+  if(lang === "en"){
+    if(ERR_EN[message]) return ERR_EN[message];
+    const wrong = message.match(/محاولة غلط رقم (\d+) من (\d+)/);
+    if(wrong) return `The router refused the sign-in. That was wrong attempt ${wrong[1]} of ${wrong[2]} before a temporary lock, so it will not retry on its own`;
+    const http = message.match(/HTTP (\d+)(?: على (\S+))?/);
+    if(http) return `The router answered with HTTP ${http[1]}${http[2] ? " on " + http[2] : ""}`;
+    return t().genericError;
+  }
+  return message;
+}
+async function api(path, body){
+  const options = {headers:{"X-PulseGrid":"1"}};
+  if(body !== undefined){
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  const res = await fetch(path, options);
+  const data = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(data.error || t().genericError);
+  return data;
+}
+function notice(text, kind){
+  $("notice").innerHTML = text ? `<div class="notice ${kind || ""}">${esc(text)}</div>` : "";
+}
+function fail(error){ notice(errText(error.message || String(error)), "error"); }
+
+const ICONS = {
+  routers:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 13V6M17 13V6"/><circle cx="7" cy="16.5" r="1" fill="currentColor" stroke="none"/></svg>',
+  control:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 14a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none"/></svg>',
+  devices:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="13" height="10" rx="2"/><path d="M3 19h13M18 9h3v10h-3z"/></svg>',
+  wifi:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10.5 10.5 0 0 1 13 0M8.6 16a6 6 0 0 1 6.8 0"/><circle cx="12" cy="19.4" r="1.3" fill="currentColor" stroke="none"/></svg>',
+  diag:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>'
+};
+
+function renderChrome(){
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  $("brandSub").textContent = t().brandSub;
+  $("quitLabel").textContent = t().quit;
+  $("langAr").classList.toggle("active", lang === "ar");
+  $("langEn").classList.toggle("active", lang === "en");
+  $("nav").innerHTML = Object.keys(t().nav).map(key =>
+    `<button data-view="${key}" class="${view === key ? "active" : ""}">${ICONS[key]}<span>${esc(t().nav[key])}</span></button>`
+  ).join("");
+  document.querySelectorAll("#nav button").forEach(btn =>
+    btn.addEventListener("click", () => { view = btn.dataset.view; notice(""); render(); }));
+  $("viewTitle").textContent = t().nav[view];
+  const badge = $("modeBadge");
+  badge.className = "badge" + (mode === "real" ? " live" : mode === "demo" ? " demo" : "");
+  $("modeText").textContent =
+    mode === "real" ? `${t().modeLive}${connectedProfile ? " · " + connectedProfile.name : ""}` :
+    mode === "demo" ? t().modeDemo : t().modeNone;
+  const actions = [];
+  if(mode === "real"){
+    actions.push(`<button class="btn ghost" id="refreshBtn">${esc(t().refresh)}</button>`);
+    actions.push(`<button class="btn ghost" id="logoutBtn">${esc(t().logout)}</button>`);
+  } else if(mode === "demo"){
+    actions.push(`<button class="btn ghost" id="demoExitBtn">${esc(t().demoExit)}</button>`);
+  }
+  $("topActions").innerHTML = actions.join("");
+  const refreshBtn = $("refreshBtn");
+  if(refreshBtn) refreshBtn.addEventListener("click", refreshStatus);
+  const logoutBtn = $("logoutBtn");
+  if(logoutBtn) logoutBtn.addEventListener("click", logout);
+  const demoExitBtn = $("demoExitBtn");
+  if(demoExitBtn) demoExitBtn.addEventListener("click", exitDemo);
+}
+
+function render(){
+  renderChrome();
+  stopDemoTimer();
+  if(view === "routers") renderRouters();
+  else if(view === "control") renderControl();
+  else if(view === "devices") renderDevices();
+  else if(view === "wifi") renderWifi();
+  else renderDiag();
+}
+
+/* Routers */
+function modelSupported(model){
+  const found = models.find(m => m.model === model);
+  return !!(found && found.supported);
+}
+function renderRouters(){
+  const cards = routers.map(p => `
+    <div class="router-card ${connectedProfile && connectedProfile.id === p.id && mode === "real" ? "selected" : ""}">
+      <h3>${esc(p.name)}</h3>
+      <div class="meta">
+        ${esc(p.isp || "")}${p.isp ? " · " : ""}${esc(p.model)}<br>
+        <b class="mono">${esc(p.host)}</b> · ${esc(p.username)}
+        ${p.ispAccount ? `<br>${esc(t().fAccount.split(" (")[0])}: ${esc(p.ispAccount)}` : ""}
+      </div>
+      ${modelSupported(p.model) ? "" : `<div class="unsupported">${esc(t().unsupported)}</div>`}
+      <div class="row">
+        <button class="btn small" data-connect="${esc(p.id)}" ${modelSupported(p.model) ? "" : "disabled"}>${esc(t().connect)}</button>
+        <button class="btn ghost small" data-edit="${esc(p.id)}">${esc(t().edit)}</button>
+        <button class="btn ghost small" data-remove="${esc(p.id)}">${esc(t().remove)}</button>
+        <button class="btn ghost small" data-router-pin="${esc(p.id)}">${esc(lang === "ar" ? "رقم سري للراوتر" : "Router PIN")}${p.pinSet ? " ✓" : ""}</button>
+        ${p.savedPassword ? `<button class="btn ghost small" data-forget="${esc(p.id)}">${esc(lang === "ar" ? "انسَ الباسورد المحفوظ" : "Forget saved password")}</button>` : ""}
+      </div>
+    </div>`).join("");
+  $("view").innerHTML = `
+    <p class="hint" style="color:var(--muted);margin:0 0 16px">${esc(t().routersHint)}</p>
+    <div class="router-grid">${cards}</div>
+    ${editing ? routerForm() : `<button class="btn ghost" id="addBtn">${esc(t().addRouter)}</button>`}
+    <section class="panel" style="margin-top:16px">
+      <h2>${esc(t().demoTitle)}</h2>
+      <p class="hint">${esc(t().demoHint)}</p>
+      <button class="btn ghost" id="demoBtn">${esc(t().demoStart)}</button>
+    </section>`;
+  document.querySelectorAll("[data-connect]").forEach(b =>
+    b.addEventListener("click", () => askPassword(routers.find(p => p.id === b.dataset.connect))));
+  document.querySelectorAll("[data-edit]").forEach(b =>
+    b.addEventListener("click", () => { editing = {...routers.find(p => p.id === b.dataset.edit)}; render(); }));
+  document.querySelectorAll("[data-remove]").forEach(b =>
+    b.addEventListener("click", () => removeRouter(b.dataset.remove)));
+  document.querySelectorAll("[data-router-pin]").forEach(b =>
+    b.addEventListener("click", () => setRouterPIN(routers.find(p => p.id === b.dataset.routerPin))));
+  document.querySelectorAll("[data-forget]").forEach(b =>
+    b.addEventListener("click", async () => {
+      try{ await api("/api/forget-password", {routerId:b.dataset.forget});
+        await loadRouters(); render();
+        notice(lang === "ar" ? "اتمسح الباسورد المحفوظ" : "Saved password removed", "ok");
+      }catch(error){ fail(error); }
+    }));
+  const addBtn = $("addBtn");
+  if(addBtn) addBtn.addEventListener("click", () => {
+    editing = {id:"", name:"", isp:"WE", model:"Huawei HG8145V5", host:"192.168.100.1", username:"admin", ispAccount:""};
+    render();
+  });
+  $("demoBtn").addEventListener("click", startDemo);
+  if(editing) bindRouterForm();
+}
+function routerForm(){
+  const p = editing;
+  const options = models.map(m =>
+    `<option value="${esc(m.model)}" ${m.model === p.model ? "selected" : ""}>${esc(m.model)}${m.supported ? "" : " · " + esc(t().unsupported)}</option>`
+  ).join("");
+  return `
+  <section class="panel">
+    <h2>${esc(p.id ? t().editRouter : t().addRouter)}</h2>
+    <p class="hint"></p>
+    <form id="routerForm">
+      <div class="fields">
+        <div><label>${esc(t().fName)}</label><input name="name" value="${esc(p.name)}" placeholder="${esc(t().namePh)}" required></div>
+        <div><label>${esc(t().fIsp)}</label><input name="isp" value="${esc(p.isp)}" placeholder="${esc(t().ispPh)}"></div>
+        <div><label>${esc(t().fModel)}</label><select name="model" id="modelSelect">${options}</select></div>
+        <div><label>${esc(t().fHost)}</label><input name="host" id="hostInput" value="${esc(p.host)}" dir="ltr" required></div>
+        <div><label>${esc(t().fUser)}</label><input name="username" value="${esc(p.username)}" dir="ltr" required></div>
+        <div><label>${esc(t().fAccount)}</label><input name="ispAccount" value="${esc(p.ispAccount)}" placeholder="${esc(t().accountPh)}"></div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn">${esc(t().save)}</button>
+        <button type="button" class="btn ghost" id="cancelEdit">${esc(t().cancel)}</button>
+      </div>
+    </form>
+  </section>`;
+}
+function bindRouterForm(){
+  $("modelSelect").addEventListener("change", e => {
+    const found = models.find(m => m.model === e.target.value);
+    if(found) $("hostInput").value = found.host;
+  });
+  $("cancelEdit").addEventListener("click", () => { editing = null; render(); });
+  $("routerForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    try{
+      await api("/api/routers", {id: editing.id || "", ...data});
+      editing = null;
+      await loadRouters();
+      notice(t().savedOk, "ok");
+      render();
+    }catch(error){ fail(error); }
+  });
+}
+async function removeRouter(id){
+  if(!confirm(t().removeAsk)) return;
+  try{
+    await api("/api/routers/delete", {id});
+    await loadRouters();
+    notice(t().removedOk, "ok");
+    render();
+  }catch(error){ fail(error); }
+}
+function askPassword(profile){
+  if(!profile) return;
+  $("modalRoot").innerHTML = `
+    <div class="modal-back">
+      <div class="modal">
+        <h2>${esc(t().loginTitle)}</h2>
+        <p>${esc(profile.name)} · ${esc(profile.model)}<br>${esc(t().fUser)}: <b class="mono">${esc(profile.username)}</b><br>${esc(t().loginHint)}</p>
+        <form id="loginForm">
+          ${profile.pinSet ? `<label>${esc(lang === "ar" ? "الرقم السري بتاع الراوتر ده" : "PIN for this router")}</label>
+          <input type="password" id="loginRouterPin" inputmode="numeric" required>` : ""}
+          ${profile.savedPassword ? `<p class="hint">${esc(lang === "ar" ? "الباسورد محفوظ مشفر على جهازك، دوس ادخل على طول" : "Password is saved encrypted on this device, just connect")}</p>` : `
+          <label>${esc(t().password)}</label>
+          <div class="row">
+            <input type="password" id="loginPassword" autocomplete="current-password" required style="flex:1">
+            <button type="button" class="btn ghost small" id="togglePassword">${esc(t().show)}</button>
+          </div>
+          <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
+            <input type="checkbox" id="loginRemember" checked>
+            ${esc(lang === "ar" ? "احفظ الباسورد مشفر على جهازي" : "Save the password encrypted on this device")}
+          </label>`}
+          <div class="form-actions">
+            <button type="button" class="btn ghost" id="loginCancel">${esc(t().cancel)}</button>
+            <button type="submit" class="btn" id="loginSubmit">${esc(t().loginBtn)}</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+  const firstField = $("loginRouterPin") || $("loginPassword");
+  if(firstField) firstField.focus();
+  const toggle = $("togglePassword");
+  if(toggle) toggle.addEventListener("click", () => {
+    const field = $("loginPassword");
+    field.type = field.type === "password" ? "text" : "password";
+    $("togglePassword").textContent = field.type === "password" ? t().show : t().hide;
+    field.focus();
+  });
+  $("loginCancel").addEventListener("click", closeModal);
+  $("loginForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = $("loginSubmit");
+    btn.disabled = true;
+    btn.textContent = t().loggingIn;
+    try{
+      const result = await api("/api/login", {routerId: profile.id,
+        password: $("loginPassword") ? $("loginPassword").value : "",
+        remember: $("loginRemember") ? $("loginRemember").checked : false,
+        routerPin: $("loginRouterPin") ? $("loginRouterPin").value : ""});
+      connectedProfile = result.router;
+      mode = "real";
+      closeModal();
+      view = "control";
+      notice("");
+      render();
+      await refreshStatus();
+    }catch(error){
+      closeModal();
+      if(mode !== "real"){ connectedProfile = null; status = null; }
+      render();
+      fail(error);
+    }
+  });
+}
+function closeModal(){ $("modalRoot").innerHTML = ""; }
+async function logout(){
+  try{ await api("/api/logout", {}); }catch(e){}
+  mode = "none";
+  connectedProfile = null;
+  status = null;
+  view = "routers";
+  notice("");
+  render();
+}
+async function refreshStatus(){
+  if(mode !== "real") return false;
+  const btn = $("refreshBtn");
+  if(btn){ btn.disabled = true; btn.textContent = t().refreshing; }
+  try{
+    const result = await api("/api/status");
+    status = result.status;
+    trackUsage();
+    connectedProfile = result.router;
+    const warnings = status.warnings || [];
+    notice(warnings.length ? t().partialWarning + (lang === "ar" ? "، " + warnings.join("، ") : "") : "");
+    render();
+    return true;
+  }catch(error){
+    // A failed read means we are not connected in any useful sense, so the
+    // badge must not keep saying connected.
+    mode = "none";
+    connectedProfile = null;
+    status = null;
+    view = "routers";
+    try{ await api("/api/logout", {}); }catch(e){}
+    render();
+    fail(error);
+    return false;
+  }
+}
+
+/* Shared pieces */
+function notConnected(){
+  $("view").innerHTML = `
+    <section class="panel">
+      <h2>${esc(t().notConnected)}</h2>
+      <p class="hint">${esc(t().notConnectedHint)}</p>
+      <button class="btn" id="goRoutersBtn">${esc(t().goRouters)}</button>
+    </section>`;
+  $("goRoutersBtn").addEventListener("click", () => { view = "routers"; render(); });
+}
+function durationText(seconds){
+  if(seconds === null || seconds === undefined) return "—";
+  const d = Math.floor(seconds / 86400), h = Math.floor(seconds % 86400 / 3600), m = Math.floor(seconds % 3600 / 60);
+  if(lang === "en") return d ? `${d}${t().day} ${h}${t().hour}` : h ? `${h}${t().hour} ${m}${t().minute}` : `${m}${t().minute}`;
+  if(d) return `${d} ${t().day} ${t().and}${h} ${t().hour}`;
+  if(h) return `${h} ${t().hour} ${t().and}${m} ${t().minute}`;
+  return `${m} ${t().minute}`;
+}
+function signalWidth(rssi){
+  const value = Number(rssi);
+  if(!Number.isFinite(value)) return 0;
+  return Math.max(5, Math.min(100, (value + 90) * 2));
+}
+function controlPanel(){
+  const caps = status.capabilities || {};
+  const forwards = status.forwards || [];
+  return `
+    <section class="panel">
+      <h2>${esc(t().forwardsTitle)}</h2>
+      <p class="hint">${esc(t().forwardsHint)}</p>
+      ${caps.forwards ? `
+        ${forwards.length ? forwards.map(f => `
+          <div class="net-row">
+            <div class="grow"><b>${esc(f.name || t().forwardsTitle)}</b>
+              <span class="mono">${esc(f.protocol)} ${esc(f.external)} ← ${esc(f.to)}:${esc(f.internal)}</span></div>
+            <button class="btn ghost small" data-unforward="${esc(f.domain)}">${esc(t().unforward)}</button>
+          </div>`).join("") : `<div class="empty">${esc(t().noForwards)}</div>`}
+        <form id="forwardForm" class="grid-form">
+          <label>${esc(t().fwdName)}<input id="fwdName" placeholder="Game"></label>
+          <label>${esc(t().fwdIp)}<input id="fwdIp" class="mono" placeholder="192.168.100.20" required></label>
+          <label>${esc(t().fwdExternal)}<input id="fwdExternal" type="number" min="1" max="65535" required></label>
+          <label>${esc(t().fwdInternal)}<input id="fwdInternal" type="number" min="1" max="65535" required></label>
+          <label>${esc(t().fwdProtocol)}<select id="fwdProtocol"><option>TCP</option><option>UDP</option><option>TCP/UDP</option></select></label>
+          <button class="btn primary" type="submit">${esc(t().addForward)}</button>
+        </form>` : `<div class="empty">${esc(t().notExposed)}</div>`}
+      ${caps.qos || caps.speed ? "" : `<p class="locked-note">${esc(t().qosNote)}</p>`}
+    </section>
+    <div style="height:16px"></div>
+    ${extraPanel()}`;
+}
+function bindControlPanel(){
+  const form = $("forwardForm");
+  if(form) form.addEventListener("submit", async event => {
+    event.preventDefault();
+    try{
+      await api("/api/forward", {name:$("fwdName").value.trim(), ip:$("fwdIp").value.trim(),
+        protocol:$("fwdProtocol").value, external:Number($("fwdExternal").value), internal:Number($("fwdInternal").value)});
+      await refreshStatus(); notice(t().forwardOk, "ok");
+    }catch(error){ fail(error); }
+  });
+  document.querySelectorAll("[data-unforward]").forEach(b =>
+    b.addEventListener("click", async () => {
+      if(!confirm(t().unforwardAsk)) return;
+      try{ await api("/api/unforward", {domain:b.dataset.unforward});
+        await refreshStatus(); notice(t().unforwardOk, "ok");
+      }catch(error){ fail(error); }
+    }));
+}
+function bindWifiEdit(){
+  document.querySelectorAll("[data-wifi-edit]").forEach(b =>
+    b.addEventListener("click", () => openWifiEdit(b.dataset.wifiEdit, b.dataset.ssid)));
+  document.querySelectorAll("[data-wifi-toggle]").forEach(b =>
+    b.addEventListener("click", async () => {
+      try{ await api("/api/wifi-enabled", {domain:b.dataset.wifiToggle, on:b.dataset.on === "1"});
+        await refreshStatus(); notice(t().wifiStateOk, "ok");
+      }catch(error){ fail(error); }
+    }));
+}
+function openWifiEdit(domain, ssid){
+  $("modalRoot").innerHTML = `
+    <div class="modal-back"><div class="modal">
+      <h2>${esc(t().editWifi)}</h2>
+      <form id="wifiForm">
+        <label>${esc(t().wifiName)}</label>
+        <input id="wifiSsid" value="${esc(ssid)}" maxlength="32" required>
+        <label>${esc(t().wifiPass)}</label>
+        <input id="wifiPassword" type="password" autocomplete="new-password">
+        <div class="row form-actions">
+          <button type="button" class="btn ghost" id="wifiCancel">${esc(t().cancel)}</button>
+          <button class="btn primary" type="submit">${esc(t().save)}</button>
+        </div>
+      </form>
+    </div></div>`;
+  $("wifiCancel").addEventListener("click", closeModal);
+  $("wifiForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    try{
+      await api("/api/wifi", {domain, ssid:$("wifiSsid").value.trim(), password:$("wifiPassword").value});
+      closeModal(); await refreshStatus(); notice(t().wifiSaved, "ok");
+    }catch(error){ fail(error); }
+  });
+}
+function networksHTML(networks){
+  if(!networks.length) return `<div class="empty">${esc(t().noNetworks)}</div>`;
+  return networks.map(n => `
+    <div class="net-row">
+      <div class="grow"><b>${esc(n.ssid)}</b>
+        <span>${esc(n.band)} · ${esc(t().channel)} ${esc(n.channel)}${n.autoChannel ? " " + esc(t().auto) : ""}${n.standard ? " · " + esc(n.standard) : ""}</span>
+      </div>
+      <span class="pill ${n.on ? "on" : ""}"><i></i>${esc(n.on ? t().on : t().off)}</span>
+      ${mode === "real" && status && status.capabilities && status.capabilities.wifiEdit && n.domain
+        ? `<button class="btn ghost small" data-wifi-edit="${esc(n.domain)}" data-ssid="${esc(n.ssid)}">${esc(t().editWifi)}</button>
+           <button class="btn ghost small" data-wifi-toggle="${esc(n.domain)}" data-on="${n.on ? "0" : "1"}">${esc(n.on ? t().wifiOff : t().wifiOn)}</button>` : ""}
+    </div>`).join("");
+}
+function wifiClientsHTML(clients){
+  if(!clients.length) return `<div class="empty">${esc(t().noWifiClients)}</div>`;
+  return clients.map(c => `
+    <div class="net-row">
+      <div class="grow"><b>${esc(c.name || c.ip || c.mac)}</b>
+        <span>${esc(c.band)} · ${esc(c.rssi)} dBm · ${esc(c.rx)}/${esc(c.tx)} Mbps</span>
+        <div class="signal"><i style="width:${signalWidth(c.rssi)}%"></i></div>
+      </div>
+    </div>`).join("");
+}
+
+/* Control */
+function renderControl(){
+  if(mode === "demo") return renderDemoControl();
+  if(mode !== "real" || !status) return notConnected();
+  const internet = status.internet[0] || {};
+  const online = status.devices.filter(d => d.online).length;
+  const fiberBits = [status.fiber.link,
+    status.fiber.tx ? `${t().upload} ${status.fiber.tx} dBm` : "",
+    status.fiber.temp ? `${status.fiber.temp}°` : ""].filter(Boolean).join(" · ");
+  $("view").innerHTML = `
+    <div class="metrics">
+      <div class="metric"><small>${esc(t().internet)}</small><strong>${esc(internet.status || "—")}</strong>
+        <span>${internet.ip ? esc(t().externalIp) + " " + esc(internet.ip) : esc(t().noExternalIp)}</span></div>
+      <div class="metric"><small>${esc(t().fiber)}</small><strong>${status.fiber.rx ? esc(status.fiber.rx) + " dBm" : "—"}</strong>
+        <span>${esc(fiberBits)}${status.fiber.rx ? " · " + esc(Number(status.fiber.rx) >= -27 ? t().fiberGood : t().fiberWeak) : ""}</span></div>
+      <div class="metric"><small>${esc(t().connectedDevices)}</small><strong>${online}</strong>
+        <span>${esc(t().knownDevices(status.devices.length, status.reserved.length))}</span></div>
+      <div class="metric"><small>${esc(t().uptime)}</small><strong>${esc(durationText(status.uptime))}</strong>
+        <span>${esc(t().sinceReboot)}</span></div>
+    </div>
+    <div class="cols">
+      <section class="panel"><h2>${esc(t().wifiNetworks)}</h2><p class="hint">${esc(t().wifiHint)}</p>
+        ${networksHTML(status.networks)}</section>
+      <section class="panel"><h2>${esc(t().signalTitle)}</h2><p class="hint">${esc(t().signalHint)}</p>
+        ${wifiClientsHTML(status.wifiClients)}</section>
+    </div>
+    <div style="height:16px"></div>
+    ${controlPanel()}`;
+  bindControlPanel(); bindWifiEdit(); bindExtraPanel();
+}
+
+/* Devices */
+function renderDevices(){
+  if(mode === "demo") return renderDemoDevices();
+  if(mode !== "real" || !status) return notConnected();
+  const q = deviceSearch.trim().toLowerCase();
+  const rows = status.devices.filter(d =>
+    !q || (d.name + " " + d.ip + " " + d.mac).toLowerCase().includes(q));
+  $("view").innerHTML = `
+    <section class="panel">
+      <h2>${esc(t().devicesTitle)}</h2>
+      <p class="hint">${esc(t().devicesHint)}</p>
+      ${newDeviceBanner()}
+      <div class="row">
+        <input class="search" id="deviceSearch" placeholder="${esc(t().searchPh)}" value="${esc(deviceSearch)}" style="flex:1">
+        <button class="btn ghost small" id="csvBtn">${esc(t().exportCsv)}</button>
+      </div>
+      ${rows.length ? `<div style="overflow:auto"><table>
+        <thead><tr><th>${esc(t().colDevice)}</th><th>${esc(t().colIp)}</th><th class="hide-s">${esc(t().colMac)}</th>
+        <th>${esc(t().colLink)}</th><th>${esc(t().colState)}</th><th></th></tr></thead>
+        <tbody>${rows.map(d => `
+          <tr>
+            <td><b>${esc(aliasOf(d.mac) || d.name || t().unnamed)}</b>${aliasOf(d.mac) && d.name ? `<br><span style="color:var(--muted);font-size:12px">${esc(d.name)}</span>` : ""}</td>
+            <td class="mono">${esc(d.ip)}</td>
+            <td class="mono hide-s">${esc(d.mac)}</td>
+            <td>${esc(d.link)}</td>
+            <td><span class="pill ${d.online ? "on" : ""}"><i></i>${esc(d.blocked ? t().blocked : d.online ? t().online : t().offline)}</span></td>
+            <td><div class="row">
+              ${d.reserved
+                ? `<button class="btn ghost small" data-unreserve="${esc(d.mac)}">${esc(t().unreserve)}</button>`
+                : `<button class="btn ghost small" data-reserve="${esc(d.mac)}" data-ip="${esc(d.ip)}">${esc(t().reserve)}</button>`}
+              ${status.capabilities && status.capabilities.qos
+                ? `<button class="btn ghost small" data-qos="${esc(d.mac)}">${esc(t().qosBtn)}</button>` : ""}
+              <button class="btn ghost small" data-alias="${esc(d.mac)}">${esc(t().aliasBtn)}</button>
+              ${status.capabilities && status.capabilities.block ? `<button class="btn ghost small" data-parental="${esc(d.mac)}">${esc(L("رقابة بالوقت","Time rules"))}</button>` : ""}
+              ${d.online ? "" : `<button class="btn ghost small" data-wol="${esc(d.mac)}">${esc(t().wolBtn)}</button>`}
+              ${status.capabilities && status.capabilities.block
+                ? d.blocked
+                  ? `<button class="btn ghost small" data-unblock="${esc(d.mac)}">${esc(t().unblock)}</button>`
+                  : `<button class="btn ghost small" data-block="${esc(d.mac)}">${esc(t().block)}</button>`
+                : ""}
+            </div></td>
+          </tr>`).join("")}</tbody></table></div>`
+        : `<div class="empty">${esc(q ? t().noMatch : t().noDevices)}</div>`}
+    </section>
+    <div style="height:16px"></div>
+    ${usagePanel()}`;
+  $("csvBtn").addEventListener("click", () => {
+    const lines = ["name,ip,mac,link,online,reserved,blocked"];
+    status.devices.forEach(d => lines.push([aliasOf(d.mac) || d.name, d.ip, d.mac, d.link, d.online, d.reserved, d.blocked]
+      .map(v => `"${String(v).replaceAll('"', '""')}"`).join(",")));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([lines.join("\n")], {type:"text/csv"}));
+    a.download = "pulsegrid-devices.csv"; a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  const clearLog = $("clearLogBtn");
+  if(clearLog) clearLog.addEventListener("click", () => { localStorage.removeItem("pulsegrid-usage"); renderDevices(); });
+  const search = $("deviceSearch");
+  search.addEventListener("input", () => {
+    deviceSearch = search.value;
+    const pos = search.selectionStart;
+    renderDevices();
+    const next = $("deviceSearch");
+    next.focus();
+    next.setSelectionRange(pos, pos);
+  });
+  document.querySelectorAll("[data-reserve]").forEach(b =>
+    b.addEventListener("click", () => reserveDevice(b.dataset.reserve, b.dataset.ip)));
+  document.querySelectorAll("[data-unreserve]").forEach(b =>
+    b.addEventListener("click", () => unreserveDevice(b.dataset.unreserve)));
+  document.querySelectorAll("[data-block]").forEach(b =>
+    b.addEventListener("click", () => setBlocked(b.dataset.block, true)));
+  document.querySelectorAll("[data-unblock]").forEach(b =>
+    b.addEventListener("click", () => setBlocked(b.dataset.unblock, false)));
+  document.querySelectorAll("[data-qos]").forEach(b =>
+    b.addEventListener("click", () => openQoS(b.dataset.qos)));
+  document.querySelectorAll("[data-parental]").forEach(b =>
+    b.addEventListener("click", () => openParental(b.dataset.parental)));
+  document.querySelectorAll("[data-alias]").forEach(b =>
+    b.addEventListener("click", () => {
+      const name = prompt(t().aliasAsk, aliasOf(b.dataset.alias));
+      if(name === null) return;
+      const aliases = JSON.parse(localStorage.getItem("pulsegrid-aliases") || "{}");
+      if(name.trim()) aliases[b.dataset.alias.toLowerCase()] = name.trim();
+      else delete aliases[b.dataset.alias.toLowerCase()];
+      localStorage.setItem("pulsegrid-aliases", JSON.stringify(aliases));
+      renderDevices();
+    }));
+  document.querySelectorAll("[data-wol]").forEach(b =>
+    b.addEventListener("click", async () => {
+      try{ await api("/api/wol", {mac:b.dataset.wol}); notice(t().wolOk, "ok"); }
+      catch(error){ fail(error); }
+    }));
+}
+function newDeviceBanner(){
+  const known = JSON.parse(localStorage.getItem("pulsegrid-known") || "null");
+  const macs = status.devices.map(d => d.mac.toLowerCase());
+  localStorage.setItem("pulsegrid-known", JSON.stringify(macs));
+  if(!known) return "";
+  const fresh = macs.filter(mac => !known.includes(mac));
+  return fresh.length ? `<div class="empty" style="margin-bottom:12px">${esc(t().newDevice(fresh.length))}</div>` : "";
+}
+function aliasOf(mac){
+  try{ return JSON.parse(localStorage.getItem("pulsegrid-aliases") || "{}")[String(mac).toLowerCase()] || ""; }
+  catch(e){ return ""; }
+}
+function openQoS(mac){
+  $("modalRoot").innerHTML = `
+    <div class="modal-back"><div class="modal">
+      <h2>${esc(t().qosTitle)}</h2>
+      <form id="qosForm">
+        <label>${esc(t().qosLevel)}</label>
+        <select id="qosLevel"><option value="7">7</option><option value="5">5</option><option value="3" selected>3</option><option value="1">1</option><option value="0">0</option></select>
+        <label>${esc(t().qosCap)}</label>
+        <input id="qosCap" type="number" min="0" max="1000" value="0">
+        <div class="row form-actions">
+          <button type="button" class="btn ghost" id="qosCancel">${esc(t().cancel)}</button>
+          <button class="btn primary" type="submit">${esc(t().save)}</button>
+        </div>
+      </form>
+    </div></div>`;
+  $("qosCancel").addEventListener("click", closeModal);
+  $("qosForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    try{
+      await api("/api/qos", {mac, level:Number($("qosLevel").value), capMbps:Number($("qosCap").value)});
+      closeModal(); notice(t().qosOk, "ok");
+    }catch(error){ fail(error); }
+  });
+}
+async function setBlocked(mac, block){
+  if(!confirm(block ? t().blockAsk : t().unblockAsk)) return;
+  try{
+    await api("/api/block", {mac, block});
+    await refreshStatus();
+    notice(block ? t().blockedOk : t().unblockedOk, "ok");
+  }catch(error){ fail(error); }
+}
+async function reserveDevice(mac, ip){
+  if(!confirm(t().reserveAsk(ip))) return;
+  try{
+    await api("/api/reserve", {mac, ip});
+    notice(t().reservedOk, "ok");
+    await refreshStatus();
+    notice(t().reservedOk, "ok");
+  }catch(error){ fail(error); }
+}
+async function unreserveDevice(mac){
+  if(!confirm(t().unreserveAsk)) return;
+  try{
+    await api("/api/unreserve", {mac});
+    await refreshStatus();
+    notice(t().unreservedOk, "ok");
+  }catch(error){ fail(error); }
+}
+
+
+/* Extra features: schedules, parental time rules, guest QR, backup,
+   notifications with an off switch, usage log, DNS. */
+function L(ar, en){ return lang === "ar" ? ar : en; }
+function store(key, fallback){ try{ return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; }catch(e){ return fallback; } }
+function saveStore(key, value){ localStorage.setItem(key, JSON.stringify(value)); }
+const DAY_NAMES = () => lang === "ar"
+  ? ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"]
+  : ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function daysText(days){
+  if(!days || days.length === 7) return L("كل يوم","Every day");
+  return days.map(d => DAY_NAMES()[d]).join(lang === "ar" ? "، " : ", ");
+}
+function daysPicker(id, picked){
+  return `<div class="row" id="${id}">` + DAY_NAMES().map((name, i) =>
+    `<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" value="${i}" ${!picked || picked.includes(i) ? "checked" : ""}>${esc(name)}</label>`).join("") + `</div>`;
+}
+function pickedDays(id){
+  return [...document.querySelectorAll("#" + id + " input:checked")].map(i => Number(i.value));
+}
+
+let fiberNotified = false;
+function notify(title, body){
+  if(localStorage.getItem("pulsegrid-notify") !== "1") return;
+  if("Notification" in window && Notification.permission === "granted")
+    new Notification(title, {body});
+}
+function trackUsage(){
+  if(!status) return;
+  const online = status.devices.filter(d => d.online).map(d => d.mac.toLowerCase());
+  const last = store("pulsegrid-last-online", null);
+  saveStore("pulsegrid-last-online", online);
+  if(last){
+    const log = store("pulsegrid-usage", []);
+    const nameOf = mac => { const d = status.devices.find(x => x.mac.toLowerCase() === mac);
+      return aliasOf(mac) || (d && d.name) || mac; };
+    online.filter(mac => !last.includes(mac)).forEach(mac => {
+      log.unshift({at:Date.now(), mac, name:nameOf(mac), event:"join"});
+      notify(L("جهاز جديد دخل الشبكة","New device joined"), nameOf(mac));
+    });
+    last.filter(mac => !online.includes(mac)).forEach(mac =>
+      log.unshift({at:Date.now(), mac, name:nameOf(mac), event:"leave"}));
+    saveStore("pulsegrid-usage", log.slice(0, 200));
+  }
+  if(status.fiber.rx && Number(status.fiber.rx) < -27 && !fiberNotified){
+    fiberNotified = true;
+    notify(L("إشارة الفايبر ضعيفة","Weak fiber signal"), status.fiber.rx + " dBm");
+  }
+}
+function usagePanel(){
+  const log = store("pulsegrid-usage", []);
+  return `<section class="panel"><h2>${esc(L("سجل دخول وخروج الأجهزة","Device join and leave log"))}</h2>
+    <p class="hint">${esc(L("بيتسجل وانت فاتح البرنامج ومتصل بالراوتر","Recorded while the app is open and connected"))}</p>
+    ${log.length ? log.slice(0, 30).map(e => `<div class="net-row"><div class="grow"><b>${esc(e.name)}</b>
+      <span>${esc(new Date(e.at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB"))}</span></div>
+      <span class="pill ${e.event === "join" ? "on" : ""}"><i></i>${esc(e.event === "join" ? L("دخل","Joined") : L("خرج","Left"))}</span></div>`).join("")
+      : `<div class="empty">${esc(L("لسه مفيش حاجة متسجلة","Nothing recorded yet"))}</div>`}
+    ${log.length ? `<button class="btn ghost small" id="clearLogBtn">${esc(L("امسح السجل","Clear log"))}</button>` : ""}
+  </section>`;
+}
+
+function extraPanel(){
+  const caps = status.capabilities || {};
+  const schedules = store("pulsegrid-wifi-schedules", []);
+  const notifyOn = localStorage.getItem("pulsegrid-notify") === "1";
+  return `<section class="panel">
+    <h2>${esc(L("جدولة الواي فاي والتنبيهات والنسخة الاحتياطية","Wi-Fi schedule, notifications and backup"))}</h2>
+    <p class="hint">${esc(L("الجدولة بتشتغل وانت فاتح البرنامج ومتصل بالراوتر","Schedules run while the app is open and connected"))}</p>
+    ${schedules.map((sc, i) => `<div class="net-row"><div class="grow"><b>${esc(sc.ssid)}</b>
+      <span>${esc(L("يقفل","Off"))} ${esc(sc.off)} · ${esc(L("يفتح","On"))} ${esc(sc.on)} · ${esc(daysText(sc.days))}</span></div>
+      <button class="btn ghost small" data-del-schedule="${i}">${esc(L("احذف","Delete"))}</button></div>`).join("")}
+    <form id="scheduleForm" class="grid-form">
+      <label>${esc(L("الشبكة","Network"))}<select id="scNetwork">${status.networks.map(n =>
+        `<option value="${esc(n.domain)}" data-ssid="${esc(n.ssid)}">${esc(n.ssid)}</option>`).join("")}</select></label>
+      <label>${esc(L("يقفل الساعة","Turn off at"))}<input id="scOff" type="time" value="23:00" required></label>
+      <label>${esc(L("يفتح الساعة","Turn on at"))}<input id="scOn" type="time" value="07:00" required></label>
+      <button class="btn primary" type="submit">${esc(L("ضيف الجدولة","Add schedule"))}</button>
+    </form>
+    ${daysPicker("scDays")}
+    <div class="row" style="margin-top:14px;flex-wrap:wrap">
+      <button class="btn ghost small" id="notifyBtn">${esc(notifyOn ? L("اقفل التنبيهات","Turn notifications off") : L("شغل التنبيهات","Turn notifications on"))}</button>
+      <button class="btn ghost small" id="qrBtn">${esc(L("QR للضيوف","Guest QR"))}</button>
+      <button class="btn ghost small" id="backupBtn">${esc(L("نزل نسخة احتياطية","Download backup"))}</button>
+      <label class="btn ghost small" style="cursor:pointer">${esc(L("استرجع نسخة","Restore backup"))}
+        <input id="restoreFile" type="file" accept=".json" style="display:none"></label>
+    </div>
+    <h2 style="margin-top:18px">DNS</h2>
+    <p class="hint">${esc(L("الـDNS هو اللي بيترجم اسم الموقع لعنوانه، تغييره ممكن يسرع فتح المواقع ويزود الخصوصية","DNS turns site names into addresses; changing it can speed up browsing and improve privacy"))}</p>
+    ${caps.dns ? `<form id="dnsForm" class="grid-form">
+      <label>${esc(L("اختيار جاهز","Preset"))}<select id="dnsPreset">
+        <option value="1.1.1.1,1.0.0.1">Cloudflare 1.1.1.1</option>
+        <option value="8.8.8.8,8.8.4.4">Google 8.8.8.8</option>
+        <option value="custom">${esc(L("عنوان من عندي","Custom"))}</option></select></label>
+      <label>${esc(L("الأساسي","Primary"))}<input id="dnsPrimary" class="mono" placeholder="1.1.1.1"></label>
+      <label>${esc(L("الاحتياطي","Secondary"))}<input id="dnsSecondary" class="mono" placeholder="1.0.0.1"></label>
+      <button class="btn primary" type="submit">${esc(L("طبق DNS","Apply DNS"))}</button>
+    </form>` : `<div class="empty">${esc(t().notExposed)}</div>`}
+  </section>`;
+}
+function bindExtraPanel(){
+  const form = $("scheduleForm");
+  if(form) form.addEventListener("submit", event => {
+    event.preventDefault();
+    const select = $("scNetwork");
+    const schedules = store("pulsegrid-wifi-schedules", []);
+    schedules.push({domain:select.value, ssid:select.selectedOptions[0].dataset.ssid,
+      off:$("scOff").value, on:$("scOn").value, days:pickedDays("scDays")});
+    saveStore("pulsegrid-wifi-schedules", schedules);
+    render(); notice(L("اتحفظت الجدولة","Schedule saved"), "ok");
+  });
+  document.querySelectorAll("[data-del-schedule]").forEach(b =>
+    b.addEventListener("click", () => {
+      const schedules = store("pulsegrid-wifi-schedules", []);
+      schedules.splice(Number(b.dataset.delSchedule), 1);
+      saveStore("pulsegrid-wifi-schedules", schedules); render();
+    }));
+  const notifyBtn = $("notifyBtn");
+  if(notifyBtn) notifyBtn.addEventListener("click", async () => {
+    if(localStorage.getItem("pulsegrid-notify") === "1"){
+      localStorage.setItem("pulsegrid-notify", "0");
+    }else{
+      if("Notification" in window) await Notification.requestPermission();
+      localStorage.setItem("pulsegrid-notify", "1");
+      notify("PulseGrid", L("التنبيهات شغالة","Notifications are on"));
+    }
+    render();
+  });
+  const qrBtn = $("qrBtn");
+  if(qrBtn) qrBtn.addEventListener("click", openGuestQR);
+  const backupBtn = $("backupBtn");
+  if(backupBtn) backupBtn.addEventListener("click", downloadBackup);
+  const restore = $("restoreFile");
+  if(restore) restore.addEventListener("change", () => restoreBackup(restore.files[0]));
+  const dnsForm = $("dnsForm");
+  if(dnsForm) dnsForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    let primary = $("dnsPrimary").value.trim(), secondary = $("dnsSecondary").value.trim();
+    if($("dnsPreset").value !== "custom") [primary, secondary] = $("dnsPreset").value.split(",");
+    try{ await api("/api/dns", {primary, secondary});
+      notice(L("اتطبق DNS على الراوتر","DNS applied on the router"), "ok");
+    }catch(error){ fail(error); }
+  });
+}
+function openGuestQR(){
+  $("modalRoot").innerHTML = `
+    <div class="modal-back"><div class="modal">
+      <h2>${esc(L("QR للضيوف","Guest QR"))}</h2>
+      <p class="hint">${esc(L("اختار الشبكة واكتب باسوردها، الضيف يمسح الكود فيدخل على طول. الباسورد مش بيتحفظ","Pick the network and type its password; guests scan to join. The password is not saved"))}</p>
+      <form id="qrForm">
+        <label>${esc(L("الشبكة","Network"))}</label>
+        <select id="qrSsid">${status.networks.map(n => `<option>${esc(n.ssid)}</option>`).join("")}</select>
+        <label>${esc(L("باسورد الواي فاي","Wi-Fi password"))}</label>
+        <input id="qrPassword" type="password" required>
+        <div id="qrOut" style="text-align:center;margin-top:12px"></div>
+        <div class="row form-actions">
+          <button type="button" class="btn ghost" id="qrCancel">${esc(t().cancel)}</button>
+          <button class="btn primary" type="submit">${esc(L("اعمل الكود","Make the code"))}</button>
+        </div>
+      </form>
+    </div></div>`;
+  $("qrCancel").addEventListener("click", closeModal);
+  $("qrForm").addEventListener("submit", event => {
+    event.preventDefault();
+    const clean = v => v.replace(/([\\;,:"])/g, "\\$1");
+    const payload = `WIFI:T:WPA;S:${clean($("qrSsid").value)};P:${clean($("qrPassword").value)};;`;
+    const qr = qrcode(0, "M"); qr.addData(payload); qr.make();
+    $("qrOut").innerHTML = qr.createSvgTag({cellSize:6, margin:12, scalable:true});
+    $("qrOut").querySelector("svg").style.cssText = "width:220px;height:220px;background:#fff;border-radius:10px";
+  });
+}
+function downloadBackup(){
+  const data = {app:"PulseGrid", at:new Date().toISOString(),
+    aliases:store("pulsegrid-aliases", {}),
+    wifiSchedules:store("pulsegrid-wifi-schedules", []),
+    parental:store("pulsegrid-parental", []),
+    reserved:status.reserved, forwards:status.forwards,
+    blocked:status.devices.filter(d => d.blocked).map(d => d.mac),
+    networks:status.networks.map(n => n.ssid)};
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}));
+  a.download = "pulsegrid-backup.json"; a.click(); URL.revokeObjectURL(a.href);
+}
+async function restoreBackup(file){
+  if(!file) return;
+  try{
+    const data = JSON.parse(await file.text());
+    if(data.app !== "PulseGrid") throw new Error(L("الملف ده مش نسخة PulseGrid","That file is not a PulseGrid backup"));
+    saveStore("pulsegrid-aliases", data.aliases || {});
+    saveStore("pulsegrid-wifi-schedules", data.wifiSchedules || []);
+    saveStore("pulsegrid-parental", data.parental || []);
+    for(const r of data.reserved || []){ try{ await api("/api/reserve", {mac:r.mac, ip:r.ip}); }catch(e){} }
+    for(const f of data.forwards || []){ try{ await api("/api/forward", {name:f.name, ip:f.to,
+      protocol:f.protocol, external:Number(f.external), internal:Number(f.internal)}); }catch(e){} }
+    for(const mac of data.blocked || []){ try{ await api("/api/block", {mac, block:true}); }catch(e){} }
+    await refreshStatus();
+    notice(L("اترجعت النسخة واتطبق اللي ينفع منها على الراوتر","Backup restored and applied where possible"), "ok");
+  }catch(error){ fail(error); }
+}
+function openParental(mac){
+  const rules = store("pulsegrid-parental", []);
+  const mine = rules.filter(r => r.mac.toLowerCase() === mac.toLowerCase());
+  $("modalRoot").innerHTML = `
+    <div class="modal-back"><div class="modal">
+      <h2>${esc(L("رقابة بالوقت","Time rules"))}</h2>
+      ${mine.map(r => `<p class="hint">${esc(L("يتحظر","Blocked"))} ${esc(r.blockAt)} · ${esc(L("يرجع","Back"))} ${esc(r.unblockAt)} · ${esc(daysText(r.days))}</p>`).join("")}
+      <form id="parentalForm">
+        <label>${esc(L("يتحظر الساعة","Block at"))}</label>
+        <input id="pBlock" type="time" value="22:00" required>
+        <label>${esc(L("يرجع الساعة","Unblock at"))}</label>
+        <input id="pUnblock" type="time" value="07:00" required>
+        ${daysPicker("pDays")}
+        <div class="row form-actions">
+          <button type="button" class="btn ghost" id="pClear">${esc(L("امسح قواعده","Clear its rules"))}</button>
+          <button type="button" class="btn ghost" id="pCancel">${esc(t().cancel)}</button>
+          <button class="btn primary" type="submit">${esc(t().save)}</button>
+        </div>
+      </form>
+    </div></div>`;
+  $("pCancel").addEventListener("click", closeModal);
+  $("pClear").addEventListener("click", () => {
+    saveStore("pulsegrid-parental", rules.filter(r => r.mac.toLowerCase() !== mac.toLowerCase()));
+    closeModal(); notice(L("اتمسحت قواعده","Its rules were cleared"), "ok");
+  });
+  $("parentalForm").addEventListener("submit", event => {
+    event.preventDefault();
+    rules.push({mac, blockAt:$("pBlock").value, unblockAt:$("pUnblock").value, days:pickedDays("pDays")});
+    saveStore("pulsegrid-parental", rules);
+    closeModal(); notice(L("اتحفظت القاعدة","Rule saved"), "ok");
+  });
+}
+setInterval(async () => {
+  if(mode !== "real" || !status) return;
+  const now = new Date();
+  const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  const stamp = now.toDateString() + " " + hhmm;
+  const schedules = store("pulsegrid-wifi-schedules", []);
+  let changed = false;
+  for(const sc of schedules){
+    if(sc.days && sc.days.length && !sc.days.includes(now.getDay())) continue;
+    if(sc.off === hhmm && sc.lastOff !== stamp){ sc.lastOff = stamp; changed = true;
+      try{ await api("/api/wifi-enabled", {domain:sc.domain, on:false}); }catch(e){} }
+    if(sc.on === hhmm && sc.lastOn !== stamp){ sc.lastOn = stamp; changed = true;
+      try{ await api("/api/wifi-enabled", {domain:sc.domain, on:true}); }catch(e){} }
+  }
+  if(changed) saveStore("pulsegrid-wifi-schedules", schedules);
+  const rules = store("pulsegrid-parental", []);
+  let rulesChanged = false;
+  for(const r of rules){
+    if(r.days && r.days.length && !r.days.includes(now.getDay())) continue;
+    if(r.blockAt === hhmm && r.lastBlock !== stamp){ r.lastBlock = stamp; rulesChanged = true;
+      try{ await api("/api/block", {mac:r.mac, block:true}); }catch(e){} }
+    if(r.unblockAt === hhmm && r.lastUnblock !== stamp){ r.lastUnblock = stamp; rulesChanged = true;
+      try{ await api("/api/block", {mac:r.mac, block:false}); }catch(e){} }
+  }
+  if(rulesChanged) saveStore("pulsegrid-parental", rules);
+}, 30000);
+
+/* Wi-Fi */
+function renderWifi(){
+  if(mode === "demo") return renderDemoWifi();
+  if(mode !== "real" || !status) return notConnected();
+  $("view").innerHTML = `
+    <div class="cols">
+      <section class="panel"><h2>${esc(t().wifiNetworks)}</h2><p class="hint">${esc(t().wifiHint)}</p>
+        ${networksHTML(status.networks)}</section>
+      <section class="panel"><h2>${esc(t().signalTitle)}</h2><p class="hint">${esc(t().signalHint)}</p>
+        ${wifiClientsHTML(status.wifiClients)}</section>
+    </div>
+    <div style="height:16px"></div>
+    ${controlPanel()}`;
+  bindControlPanel(); bindWifiEdit(); bindExtraPanel();
+}
+
+/* Diagnostics */
+function renderDiag(){
+  if(mode === "demo") return renderDemoDiag();
+  if(mode !== "real" || !status) return notConnected();
+  $("view").innerHTML = `
+    <div class="stack">
+      <section class="panel">
+        <h2>${esc(t().routerInfo)}</h2>
+        <p class="hint"></p>
+        <table><tbody>
+          <tr><td style="color:var(--muted)">${esc(t().model)}</td><td>${esc(status.model)}</td></tr>
+          <tr><td style="color:var(--muted)">${esc(t().firmware)}</td><td class="mono">${esc(status.firmware || "—")}</td></tr>
+          <tr><td style="color:var(--muted)">${esc(t().host)}</td><td class="mono">${esc(connectedProfile ? connectedProfile.host : "")}</td></tr>
+          <tr><td style="color:var(--muted)">${esc(t().isp)}</td><td>${esc(connectedProfile ? connectedProfile.isp : "")}</td></tr>
+        </tbody></table>
+      </section>
+      <section class="panel">
+        <h2>${esc(t().diagTitle)}</h2>
+        <p class="hint">${esc(t().diagHint)}</p>
+        <div class="row">
+          <button class="btn ghost" id="diagBtn">${esc(t().diagDownload)}</button>
+          <button class="btn ghost" id="pingBtn">${esc(t().pingBtn)}</button>
+          <button class="btn ghost" id="speedBtn">${esc(t().speedBtn)}</button>
+        </div>
+        <p class="hint" id="diagResult"></p>
+      </section>
+      <section class="panel">
+        <h2>${esc(t().rebootTitle)}</h2>
+        <p class="hint">${esc(t().rebootHint)}</p>
+        <button class="btn danger" id="rebootBtn">${esc(t().rebootBtn)}</button>
+      </section>
+    </div>`;
+  $("pingBtn").addEventListener("click", async () => {
+    $("diagResult").textContent = t().testing;
+    try{ const data = await api("/api/ping", {}); $("diagResult").textContent = t().pingResult(data.ms); }
+    catch(error){ fail(error); }
+  });
+  $("speedBtn").addEventListener("click", async () => {
+    $("diagResult").textContent = t().testing;
+    try{ const data = await api("/api/speedtest", {}); $("diagResult").textContent = t().speedResult(data.mbps.toFixed(1)); }
+    catch(error){ fail(error); }
+  });
+  $("diagBtn").addEventListener("click", async () => {
+    try{
+      const res = await fetch("/api/diagnostics", {headers:{"X-PulseGrid":"1"}});
+      const data = await res.json().catch(() => ({}));
+      if(!res.ok) throw new Error(data.error || t().genericError);
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "pulsegrid-diagnostics.json";
+      link.click();
+      URL.revokeObjectURL(link.href);
+      notice(t().diagOk, "ok");
+    }catch(error){ fail(error); }
+  });
+  $("rebootBtn").addEventListener("click", async () => {
+    if(!confirm(t().rebootAsk)) return;
+    try{
+      await api("/api/reboot", {});
+      notice(t().rebootOk, "ok");
+    }catch(error){ fail(error); }
+  });
+}
+
+/* Demo */
+function startDemo(){
+  mode = "demo";
+  connectedProfile = null;
+  demo.history = Array.from({length: 40}, () => demoSpeeds());
+  view = "control";
+  notice("");
+  render();
+}
+function exitDemo(){
+  mode = "none";
+  view = "routers";
+  notice("");
+  render();
+}
+function stopDemoTimer(){
+  if(demo.timer){ clearInterval(demo.timer); demo.timer = null; }
+}
+function demoSpeeds(){
+  const [baseDown, baseUp] = PRESET_SPEED[demo.preset];
+  const capped = demo.devices.filter(d => d.online && !d.paused && d.cap > 0).length;
+  const paused = demo.devices.filter(d => d.online && d.paused).length;
+  const jitter = () => 0.88 + Math.random() * 0.24;
+  return {
+    down: Math.max(2, (baseDown - capped * 7 - paused * 11) * jitter()),
+    up: Math.max(1, (baseUp - paused * 4) * jitter())
+  };
+}
+function renderDemoControl(){
+  const presets = Object.keys(t().presets).map(key =>
+    `<button class="preset ${demo.preset === key ? "active" : ""}" data-preset="${key}">${esc(t().presets[key])}</button>`
+  ).join("");
+  $("view").innerHTML = `
+    <section class="panel">
+      <h2>${esc(t().demoRouterName)}</h2>
+      <p class="hint">${esc(t().demoHint)}</p>
+      <div class="presets">${presets}</div>
+      <div class="speed-row">
+        <div><small>${esc(t().download)}</small><strong><span id="demoDown">—</span> <em>${esc(t().mbps)}</em></strong></div>
+        <div><small>${esc(t().upload)}</small><strong><span id="demoUp">—</span> <em>${esc(t().mbps)}</em></strong></div>
+      </div>
+      <canvas class="chart" id="demoChart"></canvas>
+    </section>
+    <div class="cols">
+      <section class="panel"><h2>${esc(t().wifiNetworks)}</h2><p class="hint">${esc(t().wifiHint)}</p>
+        ${networksHTML(demo.networks)}</section>
+      <section class="panel"><h2>${esc(t().connectedDevices)}</h2><p class="hint">${esc(t().demoDevicesHint)}</p>
+        ${demo.devices.filter(d => d.online).map(d => `
+          <div class="net-row"><div class="grow"><b>${esc(lang === "ar" ? d.nameAr : d.nameEn)}</b>
+            <span>${esc(d.link)}${d.paused ? " · " + esc(t().pause) : ""}${d.cap ? " · " + esc(t().cap) + " " + d.cap + " Mbps" : ""}</span></div>
+            <span class="pill ${d.paused ? "" : "on"}"><i></i>${esc(d.paused ? t().offline : t().online)}</span>
+          </div>`).join("")}
+      </section>
+    </div>`;
+  document.querySelectorAll("[data-preset]").forEach(b =>
+    b.addEventListener("click", () => { demo.preset = b.dataset.preset; render(); }));
+  const tick = () => {
+    const speeds = demoSpeeds();
+    demo.history.push(speeds);
+    if(demo.history.length > 48) demo.history.shift();
+    const down = $("demoDown"), up = $("demoUp");
+    if(down) down.textContent = speeds.down.toFixed(1);
+    if(up) up.textContent = speeds.up.toFixed(1);
+    drawChart();
+  };
+  tick();
+  demo.timer = setInterval(tick, 1200);
+}
+function drawChart(){
+  const canvas = $("demoChart");
+  if(!canvas) return;
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio, ratio);
+  ctx.strokeStyle = "#26303d";
+  ctx.lineWidth = 1;
+  for(let i = 1; i <= 3; i++){
+    const y = height * i / 4;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+  }
+  const max = 120;
+  const line = (pick, color) => {
+    if(demo.history.length < 2) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    demo.history.forEach((point, i) => {
+      const x = width * i / 47;
+      const y = height - Math.min(1, pick(point) / max) * (height - 14) - 4;
+      if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+  line(p => p.down, "#2fbf8f");
+  line(p => p.up, "#38b6c9");
+}
+function renderDemoDevices(){
+  $("view").innerHTML = `
+    <section class="panel">
+      <h2>${esc(t().devicesTitle)}</h2>
+      <p class="hint">${esc(t().demoDevicesHint)}</p>
+      <div style="overflow:auto"><table>
+        <thead><tr><th>${esc(t().colDevice)}</th><th>${esc(t().colIp)}</th><th class="hide-s">${esc(t().colMac)}</th>
+        <th>${esc(t().colLink)}</th><th>${esc(t().cap)}</th><th></th></tr></thead>
+        <tbody>${demo.devices.map((d, i) => `
+          <tr>
+            <td><b>${esc(lang === "ar" ? d.nameAr : d.nameEn)}</b></td>
+            <td class="mono">${esc(d.ip)}</td>
+            <td class="mono hide-s">${esc(d.mac)}</td>
+            <td>${esc(d.link)}</td>
+            <td><select data-cap="${i}" style="width:auto;padding:6px 9px" ${d.online ? "" : "disabled"}>
+              ${[0,5,10,25,50].map(v => `<option value="${v}" ${d.cap === v ? "selected" : ""}>${v ? v + " Mbps" : esc(t().noCap)}</option>`).join("")}
+            </select></td>
+            <td><button class="btn ghost small" data-pause="${i}" ${d.online ? "" : "disabled"}>${esc(d.paused ? t().resume : t().pause)}</button></td>
+          </tr>`).join("")}</tbody></table></div>
+    </section>`;
+  document.querySelectorAll("[data-pause]").forEach(b =>
+    b.addEventListener("click", () => {
+      const d = demo.devices[Number(b.dataset.pause)];
+      d.paused = !d.paused;
+      render();
+    }));
+  document.querySelectorAll("[data-cap]").forEach(select =>
+    select.addEventListener("change", () => {
+      demo.devices[Number(select.dataset.cap)].cap = Number(select.value);
+    }));
+}
+function renderDemoWifi(){
+  $("view").innerHTML = `
+    <section class="panel">
+      <h2>${esc(t().wifiNetworks)}</h2>
+      <p class="hint">${esc(t().demoWifiHint)}</p>
+      ${demo.networks.map((n, i) => `
+        <div class="net-row">
+          <div class="grow">
+            <label>${esc(t().ssid)} · ${esc(n.band)}</label>
+            <input data-ssid="${i}" value="${esc(n.ssid)}" style="max-width:300px">
+          </div>
+          <button class="btn ghost small" data-toggle-net="${i}">${esc(n.on ? t().off : t().on)}</button>
+          <span class="pill ${n.on ? "on" : ""}"><i></i>${esc(n.on ? t().on : t().off)}</span>
+        </div>`).join("")}
+    </section>`;
+  document.querySelectorAll("[data-toggle-net]").forEach(b =>
+    b.addEventListener("click", () => {
+      const n = demo.networks[Number(b.dataset.toggleNet)];
+      n.on = !n.on;
+      render();
+    }));
+  document.querySelectorAll("[data-ssid]").forEach(input =>
+    input.addEventListener("change", () => {
+      demo.networks[Number(input.dataset.ssid)].ssid = input.value.trim() || demo.networks[Number(input.dataset.ssid)].ssid;
+      render();
+    }));
+}
+function renderDemoDiag(){
+  $("view").innerHTML = `
+    <section class="panel">
+      <h2>${esc(t().diagTitle)}</h2>
+      <p class="hint">${esc(t().demoDiagHint)}</p>
+      <button class="btn ghost" id="pingBtn">${esc(t().pingBtn)}</button>
+      <div id="pingOut" style="margin-top:14px;color:var(--muted)"></div>
+    </section>`;
+  $("pingBtn").addEventListener("click", () => {
+    $("pingOut").textContent = t().pingResult(9 + Math.floor(Math.random() * 14));
+  });
+}
+
+/* Boot */
+async function loadRouters(){
+  routers = await api("/api/routers");
+}
+$("langAr").addEventListener("click", () => setLang("ar"));
+$("langEn").addEventListener("click", () => setLang("en"));
+function setLang(next){
+  lang = next;
+  localStorage.setItem("pulsegrid_lang", lang);
+  notice("");
+  render();
+}
+$("installBtn").addEventListener("click", async () => {
+  try{ await api("/api/install", {});
+    notice(lang === "ar" ? "اتثبت، هتلاقي اختصاره على سطح المكتب وقائمة ابدأ" : "Installed, find its shortcut on the desktop and start menu", "ok");
+  }catch(error){ fail(error); }
+});
+$("updateBtn").addEventListener("click", async () => {
+  try{
+    const check = await api("/api/update-check");
+    if(!check.available){
+      notice(lang === "ar" ? "انت على أحدث نسخة " + check.current : "You are on the latest version " + check.current, "ok");
+      return;
+    }
+    if(!confirm(lang === "ar" ? "فيه نسخة جديدة " + check.latest + "، أحدّث دلوقتي؟ البرنامج هيقفل ويفتح لوحده" : "Version " + check.latest + " is available. Update now? The app will restart itself")) return;
+    notice(lang === "ar" ? "بينزل التحديث" : "Downloading the update");
+    await api("/api/update", {});
+  }catch(error){ fail(error); }
+});
+async function setRouterPIN(profile){
+  if(!profile) return;
+  const current = profile.pinSet ? prompt(lang === "ar" ? "الرقم السري الحالي بتاع الراوتر" : "Current router PIN") : "";
+  if(current === null) return;
+  const pin = prompt(lang === "ar" ? "الرقم السري الجديد، سيبه فاضي عشان تشيله" : "New PIN, leave empty to remove it");
+  if(pin === null) return;
+  try{ await api("/api/router-pin", {routerId:profile.id, current:current || "", pin});
+    await loadRouters(); render();
+    notice(lang === "ar" ? "اتحفظ الرقم السري بتاع الراوتر" : "Router PIN saved", "ok");
+  }catch(error){ fail(error); }
+}
+$("pinBtn").addEventListener("click", async () => {
+  try{
+    const state = await api("/api/pin-status");
+    const current = state.set ? prompt(lang === "ar" ? "الرقم السري الحالي بتاع البرنامج" : "Current app PIN") : "";
+    if(current === null) return;
+    const pin = prompt(lang === "ar" ? "الرقم السري الجديد للبرنامج، سيبه فاضي عشان تشيله" : "New app PIN, leave empty to remove it");
+    if(pin === null) return;
+    await api("/api/pin-set", {current:current || "", pin});
+    notice(lang === "ar" ? "اتحفظ الرقم السري بتاع البرنامج" : "App PIN saved", "ok");
+  }catch(error){ fail(error); }
+});
+function showLock(){
+  $("modalRoot").innerHTML = `
+    <div class="modal-back"><div class="modal">
+      <h2>${esc(lang === "ar" ? "البرنامج مقفول" : "App locked")}</h2>
+      <form id="unlockForm">
+        <label>${esc(lang === "ar" ? "الرقم السري بتاع البرنامج" : "App PIN")}</label>
+        <input type="password" id="unlockPin" inputmode="numeric" required>
+        <div class="form-actions"><button type="submit" class="btn">${esc(lang === "ar" ? "افتح" : "Unlock")}</button></div>
+      </form>
+    </div></div>`;
+  $("unlockPin").focus();
+  $("unlockForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    try{ await api("/api/pin-unlock", {pin:$("unlockPin").value});
+      closeModal(); await boot();
+    }catch(error){ fail(error); }
+  });
+}
+async function boot(){
+  models = await api("/api/models");
+  await loadRouters();
+  render();
+}
+$("quitBtn").addEventListener("click", async () => {
+  if(!confirm(t().quitAsk)) return;
+  try{ await api("/api/quit", {}); }catch(e){}
+  document.body.innerHTML = `<div style="display:grid;place-items:center;height:100vh;color:#93a1b3;font-family:'Segoe UI',Tahoma,sans-serif">${esc(t().quitDone)}</div>`;
+});
+(async () => {
+  try{
+    const state = await api("/api/pin-status");
+    if(state.set && !state.unlocked){ render(); showLock(); return; }
+    await boot();
+  }catch(error){
+    fail(error); render();
+  }
+})();
+</script>
+</body>
+</html>
