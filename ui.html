@@ -1583,6 +1583,12 @@ $("quitBtn").addEventListener("click", async () => {
     const state = await api("/api/pin-status");
     if(state.set && !state.unlocked){ render(); showLock(); return; }
     await boot();
+    try{
+      const check = await api("/api/update-check");
+      if(check.available) notice(lang === "ar"
+        ? "فيه نسخة جديدة " + check.latest + "، دوس دور على تحديث تحت على الشمال"
+        : "Version " + check.latest + " is available, press Check for updates", "ok");
+    }catch(e){}
   }catch(error){
     fail(error); render();
   }
