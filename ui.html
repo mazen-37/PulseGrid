@@ -1714,7 +1714,7 @@ $("quitBtn").addEventListener("click", async () => {
       const check = await api("/api/update-check");
       if(check.available){
         notice(lang === "ar"
-          ? "فيه نسخة جديدة " + check.latest + "، دوس دور على تحديث تحت على الشمال"
+          ? "فيه نسخة جديدة " + check.latest + "، دوس دور على تحديث في القايمة الجانبية"
           : "Version " + check.latest + " is available, press Check for updates", "ok");
         notify("PulseGrid", (lang === "ar" ? "فيه نسخة جديدة " : "Version ") + check.latest);
       }
