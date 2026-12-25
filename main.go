@@ -95,14 +95,17 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("/", a.index)
 	mux.HandleFunc("/feedback.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(feedbackJS)
 	})
 	mux.HandleFunc("/whatsnew.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(whatsNewJS)
 	})
 	mux.HandleFunc("/qrcode.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(qrJS)
 	})
 	mux.HandleFunc("/api/models", a.listModels)
