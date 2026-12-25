@@ -21,6 +21,9 @@ import (
 //go:embed ui.html
 var uiHTML []byte
 
+//go:embed qrcode.min.js
+var qrJS []byte
+
 const sessionLifetime = 30 * time.Minute
 
 type session struct {
@@ -84,6 +87,10 @@ func openBrowser(url string) {
 func (a *app) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.index)
+	mux.HandleFunc("/qrcode.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(qrJS)
+	})
 	mux.HandleFunc("/api/models", a.listModels)
 	mux.HandleFunc("/api/routers", a.routers)
 	mux.HandleFunc("/api/routers/delete", a.deleteRouter)
