@@ -146,6 +146,18 @@ canvas.chart{width:100%;height:190px;display:block}
   .metrics{grid-template-columns:1fr}
   th.hide-s,td.hide-s{display:none}
 }
+
+/* Calm professional finish */
+body{background:radial-gradient(1200px 600px at 80% -10%,#16202e 0%,var(--bg) 55%)}
+.side{background:linear-gradient(180deg,#111927,#0d131d)}
+.panel{background:linear-gradient(180deg,#171f2b,#141b26);border-color:#273446;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.btn{border-radius:9px;transition:transform .08s ease,background .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.nav button{border-radius:9px}
+.nav button.active{background:#1c2a3a;box-shadow:inset 0 0 0 1px #2c4258}
+input,select,textarea{border-radius:9px!important}
+h1,h2{letter-spacing:.1px}
+.metric,.net-row,.device-row{border-radius:12px}
 </style>
 </head>
 <body>
@@ -155,7 +167,7 @@ canvas.chart{width:100%;height:190px;display:block}
       <div class="mark">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2fbf8f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>
       </div>
-      <div><b>PulseGrid <span id="versionLabel" style="color:var(--accent);font-size:12px"></span></b><span id="brandSub">نبض الشبكة</span></div>
+      <div><b>PulseGrid <span id="versionLabel" style="color:var(--accent);font-size:12px"></span></b><span id="brandSub">PulseGrid</span></div>
     </div>
     <nav class="nav" id="nav"></nav>
     <div class="side-foot">
@@ -194,7 +206,7 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 
 const STR = {
 ar: {
-  brandSub:"نبض الشبكة", quit:"إغلاق البرنامج",
+  brandSub:"Router manager", quit:"إغلاق البرنامج",
   nav:{routers:"الراوترات", control:"مركز التحكم", devices:"الأجهزة", wifi:"الواي فاي", diag:"التشخيص", feedback:"الاقتراحات والمشاكل"},
   modeNone:"مش متصل", modeLive:"متصل بالراوتر", modeDemo:"وضع تجريبي",
   routersTitle:"الراوترات", addRouter:"ضيف راوتر", editRouter:"تعديل الراوتر",
@@ -1674,7 +1686,7 @@ async function openAbout(){
   $("modalRoot").innerHTML = `
     <div class="modal-back"><div class="modal">
       <h2>PulseGrid <span style="color:var(--accent);font-size:14px">v${esc(version)}</span></h2>
-      <p class="hint">${esc(L("نبض الشبكة، مدير راوتر من صنع مازن. بيتحكم في راوترات هواوي الفايبر، حالة النت والفايبر، شبكات الواي فاي، حظر الأجهزة وأولويتها وحد سرعتها، فتح البورتات، تغيير DNS، جدولة الواي فاي والرقابة بالوقت، وشبكات محفوظة بباسوردات مشفرة وأرقام سرية","PulseGrid is a router manager by Mazen for Huawei fiber routers, with internet and fiber status, Wi-Fi control, device blocking, priority and speed caps, port forwarding, DNS, schedules, time rules, and saved routers with encrypted passwords and PIN locks"))}</p>
+      <p class="hint">${esc(L("مدير راوتر من صنع مازن. بيتحكم في راوترات هواوي الفايبر، حالة النت والفايبر، شبكات الواي فاي، حظر الأجهزة وأولويتها وحد سرعتها، فتح البورتات، تغيير DNS، جدولة الواي فاي والرقابة بالوقت، وشبكات محفوظة بباسوردات مشفرة وأرقام سرية","PulseGrid is a router manager by Mazen for Huawei fiber routers, with internet and fiber status, Wi-Fi control, device blocking, priority and speed caps, port forwarding, DNS, schedules, time rules, and saved routers with encrypted passwords and PIN locks"))}</p>
       ${whatsNewHTML(version)}
       <div class="row form-actions">
         <button type="button" class="btn ghost" id="aboutUpdate">${esc(L("دور على تحديث","Check for updates"))}</button>
