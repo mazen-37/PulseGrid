@@ -141,6 +141,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("/api/forget-password", a.forgetPassword)
 	mux.HandleFunc("/api/router-pin", a.routerPIN)
 	mux.HandleFunc("/api/wifi-password", a.wifiPassword)
+	mux.HandleFunc("/api/settings", a.settings)
 	return a.guard(mux)
 }
 
@@ -156,7 +157,7 @@ func (a *app) guard(next http.Handler) http.Handler {
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") &&
-			r.URL.Path != "/api/pin-status" && r.URL.Path != "/api/pin-unlock" && r.URL.Path != "/api/version" {
+			r.URL.Path != "/api/pin-status" && r.URL.Path != "/api/pin-unlock" && r.URL.Path != "/api/version" && r.URL.Path != "/api/settings" {
 			if record, err := loadPIN(); err == nil && record != nil && !a.unlocked {
 				writeError(w, errors.New("البرنامج مقفول بالرقم السري"))
 				return
