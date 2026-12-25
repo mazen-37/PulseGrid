@@ -27,6 +27,9 @@ var qrJS []byte
 //go:embed whatsnew.js
 var whatsNewJS []byte
 
+//go:embed feedback.js
+var feedbackJS []byte
+
 const sessionLifetime = 30 * time.Minute
 
 type session struct {
@@ -90,6 +93,10 @@ func openBrowser(url string) {
 func (a *app) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.index)
+	mux.HandleFunc("/feedback.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(feedbackJS)
+	})
 	mux.HandleFunc("/whatsnew.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		_, _ = w.Write(whatsNewJS)
