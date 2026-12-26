@@ -1,4 +1,8 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.11.9-beta": {
+    "ar": ["البرنامج بقى أبسط وكلامه أوضح"],
+    "en": ["Simpler and clearer wording"]
+  },
   "0.11.8-beta": {
     "ar": ["البرنامج بيفتح على أحدث نسخة على طول"],
     "en": ["The app always opens on the latest version"]
