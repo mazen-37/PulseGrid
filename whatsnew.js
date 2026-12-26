@@ -1,4 +1,12 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.11.6-beta": {
+    "ar": [
+      "فحص الأمان بقى يكمل حتى لو جلسة الراوتر خلصت"
+    ],
+    "en": [
+      "The security check keeps going even if the router session ends"
+    ]
+  },
   "0.11.5-beta": {
     "ar": [
       "البرنامج بقى أبسط وكلامه أسهل"

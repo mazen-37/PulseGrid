@@ -28,10 +28,18 @@ type fakeRouter struct {
 	qosMACs       []string
 	wlanOn        string
 	dnsPrimary    string
+	sessionDead   bool
 }
 
 func (f *fakeRouter) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		dead := f.sessionDead
+		f.mu.Unlock()
+		if dead && r.URL.Path != "/" && r.URL.Path != "/asp/GetRandCount.asp" && r.URL.Path != "/login.cgi" {
+			w.WriteHeader(403)
+			return
+		}
 		authed := strings.Contains(r.Header.Get("Cookie"), "sid=abc")
 		reply := func(body string) {
 			_, _ = w.Write([]byte("\ufeff" + body))
@@ -132,6 +140,9 @@ func (f *fakeRouter) handler() http.Handler {
 				r.Form.Get("PassWord") == base64.StdEncoding.EncodeToString([]byte("right")) &&
 				r.Form.Get("x.X_HW_Token") == "login-token"
 			if good {
+				f.mu.Lock()
+				f.sessionDead = false
+				f.mu.Unlock()
 				w.Header().Set("Set-Cookie", "Cookie=sid=abc:Language:english:id=1;path=/;HttpOnly")
 			}
 			reply("")
@@ -812,5 +823,34 @@ func TestModelNameWithoutBrandStillSupported(t *testing.T) {
 	}
 	if modelSupported("ZTE ZXHN F660") {
 		t.Fatal("unsupported model reported supported")
+	}
+}
+
+func TestStatusReloginsOnceWhenRouterSessionExpires(t *testing.T) {
+	fake, host := newFake(t)
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	fake.sessionDead = true
+	fake.mu.Unlock()
+	status, err := client.statusWithRelogin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Model != "HG8145V5" {
+		t.Fatalf("unexpected status after relogin: %+v", status)
+	}
+	logins := 0
+	fake.mu.Lock()
+	for _, p := range fake.posts {
+		if p == "/login.cgi" {
+			logins++
+		}
+	}
+	fake.mu.Unlock()
+	if logins != 2 {
+		t.Fatalf("expected initial login plus exactly one relogin, got %d", logins)
 	}
 }

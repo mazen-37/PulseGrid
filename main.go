@@ -819,7 +819,7 @@ func (a *app) securityAudit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	status, err := s.client.status()
+	status, err := s.client.statusWithRelogin()
 	if err != nil {
 		writeError(w, err)
 		return

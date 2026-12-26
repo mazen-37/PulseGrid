@@ -51,6 +51,12 @@ var (
 	cookieRe    = regexp.MustCompile(`^Cookie\w*=[^;]*sid=[^;]+`)
 )
 
+// errRouterSession means the router itself refused the page with 403. The
+// app session can still look alive while the router session has timed out
+// on its side, so callers may sign in once more with the credentials already
+// in memory instead of leaving the user at a dead end.
+var errRouterSession = errors.New("جلسة الراوتر خلصت اخرج وادخل على الراوتر تاني")
+
 type row map[string]string
 
 func unescape(raw string) string {
@@ -246,7 +252,7 @@ func (c *routerClient) requestCookie(path string, fields url.Values, sendCookie 
 	case resp.StatusCode == 301 || resp.StatusCode == 302 || resp.StatusCode == 303:
 		return resp.Header, "", nil
 	case resp.StatusCode == 403:
-		return nil, "", errors.New("جلسة الراوتر انتهت أو الحساب ده مش مسموح له يشوف الصفحة دي")
+		return nil, "", errRouterSession
 	case resp.StatusCode >= 400:
 		return nil, "", fmt.Errorf("الراوتر رد بخطأ HTTP %d على %s", resp.StatusCode, strings.Split(path, "?")[0])
 	}
@@ -311,6 +317,24 @@ func (c *routerClient) login() error {
 	}
 	_, bad, limit := loginState(front)
 	return fmt.Errorf("الراوتر رفض الدخول، دي محاولة غلط رقم %d من %d قبل القفل المؤقت فمش هجرب تاني لوحدي", bad, limit)
+}
+
+// statusWithRelogin reads the router and, if its session has timed out,
+// signs in exactly once with the credentials already in memory and reads
+// again. One attempt only, so a changed password can never lock the router.
+func (c *routerClient) statusWithRelogin() (*statusInfo, error) {
+	status, err := c.status()
+	if err == nil || !errors.Is(err, errRouterSession) {
+		return status, err
+	}
+	c.mu.Lock()
+	c.cookie = ""
+	loginErr := c.login()
+	c.mu.Unlock()
+	if loginErr != nil {
+		return nil, loginErr
+	}
+	return c.status()
 }
 
 func (c *routerClient) logout() {
