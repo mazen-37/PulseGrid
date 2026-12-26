@@ -19,7 +19,11 @@ import (
 	"time"
 )
 
-//go:embed ui-dist
+// Only the current interface files are embedded, by name. Embedding the
+// whole folder also packed every older interface left in the repository
+// into the program, growing it and keeping old wording inside the file.
+//
+//go:embed ui-dist/index.html ui-dist/assets/index-DKH4QSWT.js ui-dist/assets/style-D-1KFUWs.css
 var uiDist embed.FS
 
 //go:embed qrcode.min.js
