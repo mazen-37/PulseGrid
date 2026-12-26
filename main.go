@@ -48,6 +48,7 @@ type app struct {
 }
 
 func main() {
+	ensureCanonicalCopy()
 	store, err := openProfileStore()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "PulseGrid:", err)
