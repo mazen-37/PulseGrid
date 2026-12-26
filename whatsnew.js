@@ -1,4 +1,12 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.11.4-beta": {
+    "ar": [
+      "كلام البرنامج بقى أبسط وأسهل"
+    ],
+    "en": [
+      "The app wording is simpler and easier now"
+    ]
+  },
   "0.11.3-beta": {
     "ar": [
       "البرنامج بقى أبسط وأوضح، أقسام سهلة وكلام أقل"
