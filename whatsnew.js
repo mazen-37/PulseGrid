@@ -1,48 +1,24 @@
 window.PULSEGRID_WHATS_NEW = {
-  "0.11.4-beta": {
+  "0.11.5-beta": {
     "ar": [
-      "كلام البرنامج بقى أبسط وأسهل"
+      "البرنامج بقى أبسط وكلامه أسهل"
     ],
     "en": [
-      "The app wording is simpler and easier now"
-    ]
-  },
-  "0.11.3-beta": {
-    "ar": [
-      "البرنامج بقى أبسط وأوضح، أقسام سهلة وكلام أقل"
-    ],
-    "en": [
-      "The app is simpler and clearer now, easy sections and less text"
-    ]
-  },
-  "0.11.2-beta": {
-    "ar": [
-      "إرسال الاقتراح أو المشكلة بقى أبسط، عنوان وتفاصيل بس"
-    ],
-    "en": [
-      "Sending a suggestion or bug report is simpler now, just a title and details"
-    ]
-  },
-  "0.11.1-beta": {
-    "ar": [
-      "إرسال الاقتراح أو المشكلة بقى أبسط، عنوان وتفاصيل بس"
-    ],
-    "en": [
-      "Sending a suggestion or bug report is simpler now, just a title and details"
+      "The app is simpler and easier to read now"
     ]
   },
   "0.11.0-beta": {
     "ar": [
-      "عنوان الراوتر بييجي لوحده من الشبكة من غير ما تكتبه",
-      "معالج دخول مصور يفرق كلمة سر الملصق عن باسورد الواي فاي عن رقمك السري",
-      "توفير الباقة بتحديد سرعة وجدولة، وبروفايلات عيلة بقواعد وقت",
-      "تنبيه جهاز غريب مع خطوات تأمين، وفحص أمان من ضغطة واحدة"
+      "عنوان الراوتر بييجي لوحده من الشبكة",
+      "متلغبط؟ تعالى أفهمك خطوة بخطوة",
+      "توفير للباقة وبروفايلات للعيلة",
+      "تنبيه لو جهاز غريب دخل وفحص أمان بضغطة واحدة"
     ],
     "en": [
-      "The router address is found from your network, no typing it",
-      "An illustrated sign-in guide tells the sticker password, Wi-Fi password and your PIN apart",
-      "Data saver with a speed cap and schedule, plus family profiles with time rules",
-      "Unknown-device alerts with securing steps, and a one-press security check"
+      "The router address is found for you",
+      "Confused? Let me walk you through it",
+      "Data saver and family profiles",
+      "Unknown device alerts and a one press security check"
     ]
   },
   "0.10.0-beta": {
@@ -55,28 +31,28 @@ window.PULSEGRID_WHATS_NEW = {
   },
   "0.9.9-beta": {
     "ar": [
-      "ما الجديد بقى بيتمرر لتحت وكلامه مختصر",
-      "كل اختياراتك بتتحفظ وترجع زي ما سبتها",
-      "احفظ الراوتر باسم تعرفه، زي راوتر البيت",
-      "أسماء واضحة لكل كلمة سر عشان ما تتلغبطش"
+      "ما الجديد بقى بيتمرر لتحت",
+      "اختياراتك بتتحفظ وترجع زي ما سبتها",
+      "احفظ الراوتر باسم تعرفه زي راوتر البيت",
+      "أسماء واضحة لكل كلمة سر"
     ],
     "en": [
-      "What's new scrolls properly and keeps it short",
-      "All your choices are saved and come back as you left them",
-      "Save a router by a name you know, like Home router",
-      "Clear names for every password so they never mix up"
+      "What's new scrolls properly now",
+      "Your choices are saved and come back as you left them",
+      "Save a router by a name you know like Home router",
+      "Clear names for every password"
     ]
   },
   "0.9.8-beta": {
     "ar": [
-      "QR الضيوف بيوصّل الضيف بالشبكة على طول",
+      "QR الضيوف بيوصّل الضيف على طول",
       "الشكل واللغة بيتحفظوا",
       "التنبيهات والضيوف والنسخة الاحتياطية اترتبوا"
     ],
     "en": [
       "Guest QR joins guests right away",
       "Your look and language are saved",
-      "Notifications, guests and backup tidied up"
+      "Notifications guests and backup tidied up"
     ]
   },
   "0.9.7-beta": {
@@ -131,21 +107,21 @@ window.PULSEGRID_WHATS_NEW = {
   },
   "0.9.1-beta": {
     "ar": [
-      "الاقتراحات والمشاكل للإرسال بس"
+      "قسم الاقتراحات بقى أبسط"
     ],
     "en": [
-      "Suggestions & Bugs is send-only"
+      "The suggestions section is simpler"
     ]
   },
   "0.9.0-beta": {
     "ar": [
       "واجهة جديدة أنضف وأهدى",
-      "قسم الاقتراحات والمشاكل",
+      "قسم للاقتراحات",
       "جدولة الواي فاي بالأيام"
     ],
     "en": [
       "New cleaner interface",
-      "Suggestions & Bugs section",
+      "A suggestions section",
       "Wi-Fi schedule with days"
     ]
   },
