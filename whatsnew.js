@@ -1,4 +1,12 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.11.2-beta": {
+    "ar": [
+      "إرسال الاقتراح أو المشكلة بقى أبسط، عنوان وتفاصيل بس"
+    ],
+    "en": [
+      "Sending a suggestion or bug report is simpler now, just a title and details"
+    ]
+  },
   "0.11.1-beta": {
     "ar": [
       "إرسال الاقتراح أو المشكلة بقى أبسط، عنوان وتفاصيل بس"
