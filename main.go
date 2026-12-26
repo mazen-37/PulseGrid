@@ -182,6 +182,10 @@ func (a *app) guard(next http.Handler) http.Handler {
 	})
 }
 
+// index writes the saved look, language and choices into the page itself
+// before any script runs. The browser cannot remember them because the
+// local address changes every run, and reading them after the first paint
+// is what flashed the old look and font for a moment on open.
 func (a *app) index(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
@@ -191,6 +195,38 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "missing interface", http.StatusInternalServerError)
 		return
+	}
+	settings := loadSettings()
+	boot := map[string]string{}
+	for key, value := range settings {
+		if key == "theme" || key == "lang" || key == "notify" || key == "seenVersion" || validChoiceKey(key) {
+			boot[key] = value
+		}
+	}
+	encoded, err := json.Marshal(boot)
+	if err == nil {
+		page := string(data)
+		lang, dir := "ar", "rtl"
+		if boot["lang"] == "en" {
+			lang, dir = "en", "ltr"
+		}
+		page = strings.Replace(page, `<html lang="ar" dir="rtl">`,
+			`<html lang="`+lang+`" dir="`+dir+`">`, 1)
+		backgrounds := map[string]string{
+			"gothic":    "#101314",
+			"chocolate": "light-dark(#FFFCF7, #141010)",
+			"matcha":    "light-dark(#f0f0e0, #12140e)",
+			"stone":     "light-dark(#f0f0f7, #101018)",
+			"neutral":   "light-dark(#F1F4F7, #111112)",
+		}
+		background := backgrounds[boot["theme"]]
+		if background == "" {
+			background = backgrounds["gothic"]
+		}
+		inject := "<style>body{background:" + background + "}</style>" +
+			"<script>window.__PULSEGRID_BOOT__=" + string(encoded) + ";</script>"
+		page = strings.Replace(page, "</head>", inject+"</head>", 1)
+		data = []byte(page)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(data)
@@ -305,7 +341,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.PINHash != "" && hashPIN(p.PINSalt, body.RouterPIN) != p.PINHash {
-		writeError(w, errors.New("الرقم السري بتاع الراوتر ده غلط"))
+		writeError(w, bilingualError{"الرقم السري بتاع الراوتر ده غلط، جرب تاني", "That router PIN is wrong. Try again"})
 		return
 	}
 	if body.Password == "" && p.PasswordEnc != "" {
@@ -317,7 +353,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		body.Password = saved
 	}
 	if body.Password == "" {
-		writeError(w, errors.New("اكتب كلمة سر الراوتر"))
+		writeError(w, bilingualError{"اكتب كلمة السر اللي في ضهر الراوتر الأول", "Enter the password from the back of the router first"})
 		return
 	}
 	client := newRouterClient(p.Username, body.Password, p.Host)
@@ -716,7 +752,7 @@ func (a *app) routerPIN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.PINHash != "" && hashPIN(p.PINSalt, body.Current) != p.PINHash {
-		writeError(w, errors.New("الرقم السري الحالي بتاع الراوتر غلط"))
+		writeError(w, bilingualError{"الرقم السري الحالي بتاع الراوتر غلط، جرب تاني", "The current router PIN is wrong. Try again"})
 		return
 	}
 	if body.PIN != "" && (len(body.PIN) < 4 || len(body.PIN) > 12) {

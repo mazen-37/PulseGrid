@@ -854,3 +854,78 @@ func TestStatusReloginsOnceWhenRouterSessionExpires(t *testing.T) {
 		t.Fatalf("expected initial login plus exactly one relogin, got %d", logins)
 	}
 }
+
+func TestSavedPasswordSurvivesRestart(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PULSEGRID_DATA_DIR", dir)
+	store, err := openProfileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.upsert(profile{
+		Name: "راوتر البيت الكبير", ISP: "WE", Model: "Huawei HG8145V5",
+		Host: "192.168.100.1", Username: "admin", Password: "back-of-router-secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.SavedPassword {
+		t.Fatal("saved password flag missing after save")
+	}
+	// Editing the name without typing a password keeps the saved one.
+	saved.Name = "راوتر البيت"
+	if _, err := store.upsert(saved); err != nil {
+		t.Fatal(err)
+	}
+	// A fresh store is a fresh run of the app on a new local address.
+	reopened, err := openProfileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found *profile
+	for i := range reopened.profiles {
+		if reopened.profiles[i].ID == saved.ID {
+			found = &reopened.profiles[i]
+		}
+	}
+	if found == nil || found.PasswordEnc == "" {
+		t.Fatalf("saved password lost after restart: %+v", reopened.list())
+	}
+	plain, err := decryptSecret(found.PasswordEnc)
+	if err != nil || plain != "back-of-router-secret" {
+		t.Fatalf("saved password did not come back: %q %v", plain, err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "routers.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "back-of-router-secret") {
+		t.Fatal("saved password is stored in plain text")
+	}
+}
+
+func TestIndexBootsWithSavedLookAndLanguage(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PULSEGRID_DATA_DIR", dir)
+	settings := map[string]string{"theme": "matcha", "lang": "en", "pulsegrid-family": `[{"name":"Kids","timedBlock":false}]`}
+	data, _ := json.Marshal(settings)
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := openProfileStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{store: store, sessions: map[string]*session{}}
+	rec := httptest.NewRecorder()
+	a.index(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	page := rec.Body.String()
+	for _, want := range []string{`<html lang="en" dir="ltr">`, "window.__PULSEGRID_BOOT__", `"theme":"matcha"`, "timedBlock"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("boot page missing %q", want)
+		}
+	}
+	if strings.Index(page, "__PULSEGRID_BOOT__") > strings.Index(page, "</head>") {
+		t.Fatal("boot settings must arrive before the page paints")
+	}
+}

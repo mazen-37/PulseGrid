@@ -182,7 +182,7 @@ func (a *app) pinUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(hashPIN(record.Salt, body.PIN)), []byte(record.Hash)) != 1 {
-		writeError(w, errors.New("الرقم السري غلط"))
+		writeError(w, bilingualError{"الرقم السري غلط، جرب تاني", "Wrong PIN. Try again"})
 		return
 	}
 	a.unlocked = true
@@ -204,7 +204,7 @@ func (a *app) pinSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if record != nil && hashPIN(record.Salt, body.Current) != record.Hash {
-		writeError(w, errors.New("الرقم السري الحالي غلط"))
+		writeError(w, bilingualError{"الرقم السري الحالي غلط، جرب تاني", "The current PIN is wrong. Try again"})
 		return
 	}
 	path, err := pinPath()
@@ -228,6 +228,9 @@ func (a *app) pinSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	salt := hex.EncodeToString(saltBytes)
+	if dir, err := configDir(); err == nil {
+		_ = os.MkdirAll(dir, 0o700)
+	}
 	data, _ := json.Marshal(pinRecord{Salt: salt, Hash: hashPIN(salt, body.PIN)})
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		writeError(w, errors.New("مش قادر أحفظ الرقم السري"))

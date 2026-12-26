@@ -288,7 +288,7 @@ func (c *routerClient) login() error {
 		}
 	}
 	if locked, _, _ := loginState(front); locked {
-		return errors.New("دخول الراوتر مقفول مؤقتًا بعد محاولات غلط، استنى دقيقة وجرب تاني")
+		return bilingualError{"دخول الراوتر مقفول مؤقتًا بعد محاولات غلط، استنى دقيقة وجرب تاني", "Router sign-in is locked for a bit after wrong tries. Wait a minute and try again"}
 	}
 	_, token, err := c.requestCookie("/asp/GetRandCount.asp", url.Values{}, false)
 	if err != nil {
@@ -316,7 +316,9 @@ func (c *routerClient) login() error {
 		return err
 	}
 	_, bad, limit := loginState(front)
-	return fmt.Errorf("الراوتر رفض الدخول، دي محاولة غلط رقم %d من %d قبل القفل المؤقت فمش هجرب تاني لوحدي", bad, limit)
+	return bilingualError{
+		fmt.Sprintf("كلمة السر غلط، الراوتر رفض الدخول ودي محاولة غلط رقم %d من %d قبل القفل المؤقت فمش هجرب تاني لوحدي", bad, limit),
+		fmt.Sprintf("Wrong password. The router refused sign-in, wrong try %d of %d before a temporary lock, so the app will not try again on its own", bad, limit)}
 }
 
 // statusWithRelogin reads the router and, if its session has timed out,
@@ -1058,7 +1060,7 @@ func (c *routerClient) setWifi(domain, ssid, password string) error {
 		return errors.New("اسم الشبكة لازم يكون من حرف لحد 32 حرف")
 	}
 	if password != "" && (len(password) < 8 || len(password) > 63) {
-		return errors.New("باسورد الواي فاي لازم يكون من 8 لحد 63 حرف")
+		return bilingualError{"باسورد الواي فاي لازم يكون من 8 لحد 63 حرف", "The Wi-Fi password must be 8 to 63 characters"}
 	}
 	requestFile := "html/amp/wlanbasic/wlanbasic.asp"
 	for _, entry := range c.menuPages() {

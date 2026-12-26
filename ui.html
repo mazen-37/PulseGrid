@@ -14,7 +14,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+body{font-family:"MiSans","Segoe UI Variable Text","Segoe UI",Tahoma,Arial,system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:15px}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.45}
@@ -61,7 +61,7 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .btn.small{padding:6px 12px;font-size:13.5px;border-radius:7px}
 
 .notice{border:1px solid var(--line);border-radius:var(--radius);padding:12px 15px;margin-bottom:16px;line-height:1.65;background:var(--panel)}
-.notice.error{border-color:#5e2b33;background:var(--danger-dim);color:#f6cdd1}
+.notice.error{border-color:#5e2b33;background:var(--danger-dim);color:#ff6b6b;font-weight:700}
 .notice.ok{border-color:#245c47;background:var(--accent-dim);color:#c9efdd}
 
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:16px}
@@ -184,7 +184,7 @@ h1,h2{letter-spacing:.1px}
       <button class="quit" id="installBtn"><span id="installBtnLabel">ثبته على الجهاز</span></button>
       <button class="btn primary" id="updateBtn" style="width:100%"><span id="updateBtnLabel">تحديث البرنامج</span></button>
       <button class="quit" id="quitBtn"><span id="quitLabel">إغلاق البرنامج</span></button>
-      <div class="credit"><bdi>By Mazen الفنان</bdi></div>
+      <div class="credit"><bdi>By Mazen</bdi></div>
     </div>
   </aside>
   <main class="main">
@@ -222,7 +222,7 @@ ar: {
   namePh:"راوتر البيت", ispPh:"WE", accountPh:"رقم الحساب أو اسم الدخول عند الشركة",
   unsupported:"الموديل ده لسه مش مدعوم",
   removeAsk:"تحذف ملف الراوتر ده؟",
-  loginTitle:"دخول الراوتر", loginHint:"اكتب كلمة سر صفحة الراوتر اللي على الملصق، مش هتتحفظ على الجهاز",
+  loginTitle:"دخول الراوتر", loginHint:"اكتب كلمة سر صفحة الراوتر اللي في ضهر الراوتر",
   password:"كلمة السر", loginBtn:"ادخل", loggingIn:"بدخل على الراوتر", show:"إظهار", hide:"إخفاء",
   refresh:"حدّث البيانات", refreshing:"بحدّث", logout:"خروج",
   notConnected:"لسه ما دخلتش على راوتر", notConnectedHint:"اختار راوتر من قائمة الراوترات وادخل عليه، أو جرّب الوضع التجريبي",
@@ -295,7 +295,7 @@ en: {
   namePh:"Home router", ispPh:"WE", accountPh:"Account number or provider login",
   unsupported:"This model is not supported yet",
   removeAsk:"Delete this router profile?",
-  loginTitle:"Router sign-in", loginHint:"Enter the router page password from the sticker. It is not saved on this device",
+  loginTitle:"Router sign-in", loginHint:"Enter the router page password from the back of the router",
   password:"Password", loginBtn:"Connect", loggingIn:"Connecting to the router", show:"Show", hide:"Hide",
   refresh:"Refresh data", refreshing:"Refreshing", logout:"Disconnect",
   notConnected:"No router connected yet", notConnectedHint:"Pick a router from the list and connect, or try demo mode",
@@ -1702,7 +1702,7 @@ async function openAbout(){
         <button type="button" class="btn ghost" id="aboutUpdate">${esc(L("دور على تحديث","Check for updates"))}</button>
         <button type="button" class="btn" id="aboutClose">${esc(L("تمام","Done"))}</button>
       </div>
-      <p class="hint" style="margin-top:10px"><bdi>By Mazen الفنان</bdi></p>
+      <p class="hint" style="margin-top:10px"><bdi>By Mazen</bdi></p>
     </div></div>`;
   $("aboutClose").addEventListener("click", closeModal);
   $("aboutUpdate").addEventListener("click", () => { closeModal(); $("updateBtn").click(); });

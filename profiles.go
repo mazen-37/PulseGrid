@@ -174,6 +174,9 @@ func newID() string {
 }
 
 func (s *profileStore) saveLocked() error {
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(map[string]any{"profiles": s.profiles}, "", "  ")
 	if err != nil {
 		return err
@@ -267,7 +270,7 @@ func (s *profileStore) upsert(p profile) (profile, error) {
 func (s *profileStore) remove(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	kept := s.profiles[:0]
+	kept := []profile{}
 	removed := false
 	for _, p := range s.profiles {
 		if p.ID == id {
