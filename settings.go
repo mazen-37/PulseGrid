@@ -46,7 +46,10 @@ func (a *app) settings(w http.ResponseWriter, r *http.Request) {
 	}
 	settings := loadSettings()
 	for key, value := range incoming {
-		if key == "theme" || key == "lang" || key == "notify" {
+		if len(value) > 512*1024 {
+			continue
+		}
+		if key == "theme" || key == "lang" || key == "notify" || key == "seenVersion" || validChoiceKey(key) {
 			settings[key] = value
 		}
 	}
@@ -65,4 +68,18 @@ func (a *app) settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, settings)
+}
+
+// Choice keys are the interface stores saved in the app: schedules, aliases,
+// parental rules, usage log and the like, all under a pulsegrid- prefix.
+func validChoiceKey(key string) bool {
+	if len(key) < 11 || len(key) > 64 || key[:10] != "pulsegrid-" {
+		return false
+	}
+	for _, c := range key[10:] {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
