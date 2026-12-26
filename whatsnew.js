@@ -1,4 +1,8 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.11.8-beta": {
+    "ar": ["البرنامج بيفتح على أحدث نسخة على طول"],
+    "en": ["The app always opens on the latest version"]
+  },
   "0.11.6-beta": {
     "ar": [
       "فحص الأمان بقى يكمل حتى لو جلسة الراوتر خلصت"
