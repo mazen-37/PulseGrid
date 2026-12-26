@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -16,7 +17,7 @@ import (
 
 // version is bumped for every release; the app compares it with the latest
 // GitHub release of Mazen's own repository to offer an in-place update.
-const version = "0.11.7-beta"
+const version = "0.11.8-beta"
 
 const displayVersion = version
 
@@ -53,6 +54,87 @@ func newerVersion(latest, current string) bool {
 		}
 	}
 	return false
+}
+
+// canonicalPath is the one installed copy every shortcut should open.
+func canonicalPath() string {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		return ""
+	}
+	return filepath.Join(base, "PulseGrid", "PulseGrid.exe")
+}
+
+// exeVersion finds the newest beta version named inside another copy of
+// the app. Updating only the running copy while a shortcut opened a
+// different, older copy is what made Mazen update again every morning.
+var exeVersionPattern = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+-beta`)
+
+func exeVersion(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	best := ""
+	for _, found := range exeVersionPattern.FindAllString(string(data), -1) {
+		if best == "" || newerVersion(found, best) {
+			best = found
+		}
+	}
+	return best
+}
+
+type launchAction int
+
+const (
+	launchStay launchAction = iota
+	launchCopyThenRelaunch
+	launchRelaunch
+)
+
+// decideLaunch keeps one canonical copy at the newest version seen: a
+// newer loose copy (Downloads, a zip folder) refreshes the installed one,
+// and any loose copy then hands over to the installed one.
+func decideLaunch(self, canonical, canonicalVersion string) launchAction {
+	if canonical == "" || strings.EqualFold(self, canonical) {
+		return launchStay
+	}
+	if _, err := os.Stat(canonical); err != nil {
+		return launchStay
+	}
+	if canonicalVersion == "" || newerVersion(version, canonicalVersion) {
+		return launchCopyThenRelaunch
+	}
+	return launchRelaunch
+}
+
+// ensureCanonicalCopy runs before anything else on Windows. If this copy
+// is not the installed one but an installed one exists, sync the newest
+// version into it and open that instead, so no shortcut or old folder can
+// bring back an old version.
+func ensureCanonicalCopy() {
+	if runtime.GOOS != "windows" || os.Getenv("PULSEGRID_RELAUNCHED") == "1" {
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	canonical := canonicalPath()
+	switch decideLaunch(self, canonical, exeVersion(canonical)) {
+	case launchStay:
+		return
+	case launchCopyThenRelaunch:
+		data, err := os.ReadFile(self)
+		if err != nil || os.WriteFile(canonical, data, 0o755) != nil {
+			return
+		}
+	}
+	cmd := exec.Command(canonical)
+	cmd.Env = append(os.Environ(), "PULSEGRID_RELAUNCHED=1")
+	if cmd.Start() == nil {
+		os.Exit(0)
+	}
 }
 
 type releaseInfo struct {
@@ -180,8 +262,7 @@ func (a *app) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	script := filepath.Join(filepath.Dir(self), "pulsegrid-update.cmd")
-	body := fmt.Sprintf("@echo off\r\nset /a tries=0\r\n:retry\r\ntimeout /t 1 /nobreak >nul\r\nmove /y \"%s\" \"%s\" >nul 2>&1\r\nif not errorlevel 1 goto done\r\nset /a tries+=1\r\nif %%tries%% lss 15 goto retry\r\n:done\r\nstart \"\" \"%s\"\r\ndel \"%%~f0\"\r\n",
-		next, self, self)
+	body := buildUpdateScript(next, self, canonicalPath())
 	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 		writeError(w, bilingualError{"مش قادر أجهز خطوة استبدال البرنامج، جرب تاني", "Could not prepare the app replacement step. Try again"})
 		return
@@ -195,6 +276,22 @@ func (a *app) update(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(600 * time.Millisecond)
 		os.Exit(0)
 	}()
+}
+
+// buildUpdateScript swaps in the downloaded copy, then syncs the same new
+// version into the installed copy and refreshes the shortcuts, so opening
+// the app from anywhere lands on the new version instead of an old copy.
+func buildUpdateScript(next, self, canonical string) string {
+	start := self
+	sync := ""
+	if canonical != "" && !strings.EqualFold(self, canonical) {
+		start = canonical
+		sync = fmt.Sprintf("if exist \"%s\" copy /y \"%s\" \"%s\" >nul 2>&1\r\n"+
+			"powershell -NoProfile -Command \"$s=(New-Object -ComObject WScript.Shell).CreateShortcut(\\\"$env:USERPROFILE\\Desktop\\PulseGrid.lnk\\\");$s.TargetPath=\\\"%s\\\";$s.WorkingDirectory=\\\"%s\\\";$s.Save();$m=\\\"$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs\\PulseGrid.lnk\\\";$s=(New-Object -ComObject WScript.Shell).CreateShortcut($m);$s.TargetPath=\\\"%s\\\";$s.WorkingDirectory=\\\"%s\\\";$s.Save()\" >nul 2>&1\r\n",
+			canonical, self, canonical, canonical, filepath.Dir(canonical), canonical, filepath.Dir(canonical))
+	}
+	return fmt.Sprintf("@echo off\r\nset /a tries=0\r\n:retry\r\ntimeout /t 1 /nobreak >nul\r\nmove /y \"%s\" \"%s\" >nul 2>&1\r\nif not errorlevel 1 goto done\r\nset /a tries+=1\r\nif %%tries%% lss 15 goto retry\r\n:done\r\n%sset PULSEGRID_RELAUNCHED=1\r\nstart \"\" \"%s\"\r\ndel \"%%~f0\"\r\n",
+		next, self, sync, start)
 }
 
 // install copies the program into the user's own app folder and puts a
@@ -221,7 +318,8 @@ func (a *app) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := filepath.Join(dir, "PulseGrid.exe")
-	if !strings.EqualFold(self, target) {
+	// Never let an older loose copy overwrite a newer installed one.
+	if !strings.EqualFold(self, target) && !newerVersion(exeVersion(target), version) {
 		data, err := os.ReadFile(self)
 		if err != nil {
 			writeError(w, err)
