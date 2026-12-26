@@ -142,6 +142,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("/api/router-pin", a.routerPIN)
 	mux.HandleFunc("/api/wifi-password", a.wifiPassword)
 	mux.HandleFunc("/api/settings", a.settings)
+	mux.HandleFunc("/api/discover-router", a.discoverRouter)
+	mux.HandleFunc("/api/security-audit", a.securityAudit)
 	return a.guard(mux)
 }
 
@@ -797,4 +799,38 @@ func (a *app) wifiPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"password": plain})
+}
+
+// discoverRouter fills in the router address from the network gateway so
+// nobody has to know or type it.
+func (a *app) discoverRouter(w http.ResponseWriter, r *http.Request) {
+	gateway, err := discoverGateway()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"gateway": gateway})
+}
+
+// securityAudit reads the router fresh and judges only what it shows.
+func (a *app) securityAudit(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	status, err := s.client.status()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	saved := map[string]string{}
+	if p, ok := a.store.get(s.profile.ID); ok {
+		for domain, sealed := range p.WifiPasswords {
+			if plain, derr := decryptSecret(sealed); derr == nil {
+				saved[domain] = plain
+			}
+		}
+	}
+	writeJSON(w, map[string]any{"findings": buildAudit(status, saved), "networks": status.Networks})
 }

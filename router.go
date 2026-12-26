@@ -432,6 +432,22 @@ func firstOf(r row, keys ...string) string {
 	return ""
 }
 
+// boolField reads a 1/0 style field under any of its known names. It
+// returns nil when the page carries none of them.
+func boolField(r row, keys ...string) *bool {
+	for _, key := range keys {
+		switch strings.ToLower(strings.TrimSpace(r[key])) {
+		case "1", "true", "enable", "enabled", "on":
+			value := true
+			return &value
+		case "0", "false", "disable", "disabled", "off":
+			value := false
+			return &value
+		}
+	}
+	return nil
+}
+
 func (c *routerClient) reservedRaw() ([]row, error) {
 	paths := []string{reservedPage}
 	if c.reservedPath != "" && c.reservedPath != reservedPage {
@@ -535,6 +551,11 @@ type networkInfo struct {
 	Channel     string `json:"channel"`
 	AutoChannel bool   `json:"autoChannel"`
 	Standard    string `json:"standard"`
+	// Security, WPS and Guest are only filled when the router page carries
+	// them. Nil means the router does not show it, never a guess.
+	Security string `json:"security,omitempty"`
+	WPS      *bool  `json:"wps,omitempty"`
+	Guest    *bool  `json:"guest,omitempty"`
 }
 
 type wifiClient struct {
@@ -690,6 +711,9 @@ func (c *routerClient) status() (*statusInfo, error) {
 			Channel:     r["Channel"],
 			AutoChannel: r["AutoChannelEnable"] == "1",
 			Standard:    r["X_HW_Standard"],
+			Security:    firstOf(r, "BeaconType", "SecurityMode", "BasicEncryptionModes", "WPAEncryptionModes", "EncryptionMode", "AuthMode"),
+			WPS:         boolField(r, "WPSEnable", "X_HW_WPSEnable", "WpsEnable", "EnableWPS", "WPS"),
+			Guest:       boolField(r, "X_HW_GuestEnable", "GuestEnable", "IsGuest", "X_HW_IsGuest", "GuestNetwork"),
 		})
 	}
 
