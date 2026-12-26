@@ -22,6 +22,7 @@ type profile struct {
 	Host          string            `json:"host"`
 	Username      string            `json:"username"`
 	ISPAccount    string            `json:"ispAccount"`
+	Password      string            `json:"password,omitempty"`
 	PasswordEnc   string            `json:"passwordEnc,omitempty"`
 	SavedPassword bool              `json:"savedPassword"`
 	PINSalt       string            `json:"pinSalt,omitempty"`
@@ -215,6 +216,14 @@ func (s *profileStore) upsert(p profile) (profile, error) {
 	if err := p.validate(); err != nil {
 		return profile{}, err
 	}
+	if p.Password != "" {
+		sealed, err := encryptSecret(p.Password)
+		if err != nil {
+			return profile{}, err
+		}
+		p.PasswordEnc = sealed
+	}
+	p.Password = ""
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p.ID == "" {
