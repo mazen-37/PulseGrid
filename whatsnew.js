@@ -1,4 +1,8 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.10.0-beta": {
+    "ar": ["الاقتراحات بتتراجع قبل ما تظهر للكل"],
+    "en": ["Suggestions are reviewed before they show to everyone"]
+  },
   "0.9.9-beta": {
     "ar": [
       "ما الجديد بقى بيتمرر لتحت وكلامه مختصر",
