@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+)
 
 func TestParseWindowsRoute(t *testing.T) {
 	text := "IPv4 Route Table\n" +
@@ -94,5 +98,37 @@ func TestUpdateFrom010To011(t *testing.T) {
 	}
 	if newerVersion("v0.10.0-beta", "0.11.0-beta") {
 		t.Fatal("0.10.0-beta must not be newer than 0.11.0-beta")
+	}
+}
+
+func TestCanonicalCopySync(t *testing.T) {
+	dir := t.TempDir()
+	canonical := dir + "/PulseGrid.exe"
+	if err := os.WriteFile(canonical, []byte("junk 0.11.5-beta and 0.11.7-beta junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := exeVersion(canonical); got != "0.11.7-beta" {
+		t.Fatalf("exeVersion = %q", got)
+	}
+	// A newer loose copy refreshes the installed one, then hands over.
+	if decideLaunch(dir+"/Downloads/PulseGrid.exe", canonical, "0.11.7-beta") != launchCopyThenRelaunch {
+		t.Fatal("newer loose copy must sync the installed copy")
+	}
+	// An older or equal loose copy just hands over to the installed one.
+	if decideLaunch(dir+"/Downloads/PulseGrid.exe", canonical, version) != launchRelaunch {
+		t.Fatal("loose copy must hand over to the installed copy")
+	}
+	// The installed copy itself, and portable use with no install, stay.
+	if decideLaunch(canonical, canonical, version) != launchStay {
+		t.Fatal("installed copy must stay")
+	}
+	if decideLaunch(dir+"/Downloads/PulseGrid.exe", dir+"/missing/PulseGrid.exe", "") != launchStay {
+		t.Fatal("portable copy with no install must stay")
+	}
+	script := buildUpdateScript("C:\\Downloads\\PulseGrid.new.exe", "C:\\Downloads\\PulseGrid.exe", "C:\\Users\\x\\AppData\\Local\\PulseGrid\\PulseGrid.exe")
+	for _, want := range []string{"copy /y", "PulseGrid.lnk", "AppData\\Local\\PulseGrid\\PulseGrid.exe"} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("update script missing %q:\n%s", want, script)
+		}
 	}
 }
