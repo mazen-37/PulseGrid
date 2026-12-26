@@ -1,18 +1,20 @@
 window.PULSEGRID_WHATS_NEW = {
-  "0.13.2-beta": {
+  "0.13.3-beta": {
     "ar": [
       "التسجيل بقى أبسط سمى الراوتر واكتب كلمة السر اللي في ضهره وادخل على طول",
       "بياناتك المحفوظة بالاسم بتفضل موجودة حتى لو قفلت البرنامج وفتحته",
       "بروفايلات العيلة بتتسمى وتترص الأول والحظر اختياري بأنواعه من ساعة لساعة أو كل يوم الساعة كذا أو على طول لحد ما تفكه",
       "كلمة السر الغلط بقت تبان بالأحمر على طول",
-      "خط أنضف والبرنامج بيفتح بشكلك على طول من غير وميض"
+      "خط أنضف والبرنامج بيفتح بشكلك على طول من غير وميض",
+      "قسم الاقتراحات والمشاكل بقى أوضح للي عايز يقترح أو يبلّغ عن مشكلة"
     ],
     "en": [
       "Registering is simpler now. Name the router, enter the password from its back, and sign in right away",
       "Your saved data stays under its name even after you close and reopen the app",
       "Family profiles are named and arranged first, and blocking is optional in all its kinds, from one time to another, every day at a set time, or until you unblock it",
       "A wrong password now shows in red right away",
-      "A cleaner font, and the app opens in your look right away with no flash"
+      "A cleaner font, and the app opens in your look right away with no flash",
+      "The suggestions and bugs section is clearer for sending an idea or reporting a problem"
     ]
   },
   "0.12.0-beta": {
