@@ -1,4 +1,14 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.15.0-beta": {
+    "ar": [
+      "الشكل الأولاني رجع زي ما كان والثيمات اتشالت خالص",
+      "مفيش دارك ولايت مود تاني البرنامج بقى بشكله الثابت البسيط"
+    ],
+    "en": [
+      "The original look is back and themes are gone for good",
+      "No more dark and light modes. The app keeps its one simple look"
+    ]
+  },
   "0.14.0-beta": {
     "ar": [
       "المشاكل اللي تبلّغ عنها بتتراجع الأول ولما تتحل بتظهر هنا إنها اتحلت",
