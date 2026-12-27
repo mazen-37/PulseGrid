@@ -1,4 +1,18 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.14.0-beta": {
+    "ar": [
+      "المشاكل اللي تبلّغ عنها بتتراجع الأول ولما تتحل بتظهر هنا إنها اتحلت",
+      "رسايل التأكيد المهمة بقت بتطلع قدامك على طول",
+      "اسم مستخدم صفحة الراوتر بقى جنب كلمة السر في التسجيل والدخول لو كنت مغيره",
+      "تقدر تغير اسم مستخدم صفحة الراوتر من البرنامج لو الراوتر بيدعمها"
+    ],
+    "en": [
+      "Problems you report are reviewed first, and when fixed they show here as fixed",
+      "Important confirmation messages now come into view right away",
+      "The router page username now sits next to the password when registering and signing in, in case you changed it",
+      "You can change the router page username from the app when the router supports it"
+    ]
+  },
   "0.13.3-beta": {
     "ar": [
       "التسجيل بقى أبسط سمى الراوتر واكتب كلمة السر اللي في ضهره وادخل على طول",

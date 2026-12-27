@@ -23,7 +23,7 @@ import (
 // whole folder also packed every older interface left in the repository
 // into the program, growing it and keeping old wording inside the file.
 //
-//go:embed ui-dist/index.html ui-dist/assets/index-BXYrstgD.js ui-dist/assets/style-D-1KFUWs.css
+//go:embed ui-dist/index.html ui-dist/assets/index-KkH1jmcg.js ui-dist/assets/style-G1OpkwwZ.css
 var uiDist embed.FS
 
 //go:embed qrcode.min.js
@@ -131,6 +131,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("/api/wifi-enabled", a.wifiEnabled)
 	mux.HandleFunc("/api/qos", a.qos)
 	mux.HandleFunc("/api/dns", a.dns)
+	mux.HandleFunc("/api/account-username", a.accountUsername)
 	mux.HandleFunc("/api/ping", a.ping)
 	mux.HandleFunc("/api/speedtest", a.speedtest)
 	mux.HandleFunc("/api/wol", a.wol)
@@ -874,4 +875,36 @@ func (a *app) securityAudit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, map[string]any{"findings": buildAudit(status, saved), "networks": status.Networks})
+}
+
+// accountUsername changes the sign-in username on the router itself,
+// then updates the saved copy so the next sign-in uses the new name.
+func (a *app) accountUsername(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Username        string `json:"username"`
+		CurrentPassword string `json:"currentPassword"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.setAccountUsername(body.Username, body.CurrentPassword); err != nil {
+		writeError(w, err)
+		return
+	}
+	a.store.mu.Lock()
+	for i := range a.store.profiles {
+		if a.store.profiles[i].ID == s.profile.ID {
+			a.store.profiles[i].Username = body.Username
+			s.profile.Username = body.Username
+		}
+	}
+	_ = a.store.saveLocked()
+	a.store.mu.Unlock()
+	writeJSON(w, map[string]bool{"ok": true})
 }

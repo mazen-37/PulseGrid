@@ -29,6 +29,7 @@ type fakeRouter struct {
 	wlanOn        string
 	dnsPrimary    string
 	sessionDead   bool
+	accountUser   string
 }
 
 func (f *fakeRouter) handler() http.Handler {
@@ -89,6 +90,15 @@ func (f *fakeRouter) handler() http.Handler {
 			case lanPage:
 				reply(`function stipaddr(domain,enable,ipaddr,subnetmask) {}` +
 					`new stipaddr("d","1","192.168.100.1","255.255.255.0");`)
+			case "/html/ssmp/userinfo/userinfo.asp":
+				if !authed {
+					w.WriteHeader(403)
+					return
+				}
+				f.mu.Lock()
+				user := f.accountUser
+				f.mu.Unlock()
+				reply(`function stUserInfo(domain,UserName,UserLevel) {} new stUserInfo("InternetGatewayDevice.X_HW_WebUserInfo.1","` + user + `","1"); x.UserName x.OldPassword`)
 			case macFilterPage:
 				f.mu.Lock()
 				rows := []string{}
@@ -255,7 +265,11 @@ func (f *fakeRouter) handler() http.Handler {
 					f.mu.Unlock()
 				case "/set.cgi":
 					f.mu.Lock()
-					if r.Form.Get("x.Enable") != "" && strings.Contains(r.URL.Query().Get("x"), "WLANConfiguration") {
+					if r.Form.Get("x.UserName") != "" && strings.Contains(r.URL.Query().Get("x"), "WebUserInfo") {
+						if r.Form.Get("x.OldPassword") == "right" {
+							f.accountUser = r.Form.Get("x.UserName")
+						}
+					} else if r.Form.Get("x.Enable") != "" && strings.Contains(r.URL.Query().Get("x"), "WLANConfiguration") {
 						f.wlanOn = r.Form.Get("x.Enable")
 					} else if r.Form.Get("x.PrimaryDNS") != "" {
 						f.dnsPrimary = r.Form.Get("x.PrimaryDNS")
@@ -274,7 +288,7 @@ func (f *fakeRouter) handler() http.Handler {
 
 func newFake(t *testing.T) (*fakeRouter, string) {
 	t.Helper()
-	fake := &fakeRouter{reserved: map[int][2]string{}, blocked: map[string]bool{}, ssid: "HomeNet", wlanOn: "1"}
+	fake := &fakeRouter{reserved: map[int][2]string{}, blocked: map[string]bool{}, ssid: "HomeNet", wlanOn: "1", accountUser: "admin"}
 	server := httptest.NewServer(fake.handler())
 	t.Cleanup(server.Close)
 	u, _ := url.Parse(server.URL)
@@ -927,5 +941,31 @@ func TestIndexBootsWithSavedLookAndLanguage(t *testing.T) {
 	}
 	if strings.Index(page, "__PULSEGRID_BOOT__") > strings.Index(page, "</head>") {
 		t.Fatal("boot settings must arrive before the page paints")
+	}
+}
+
+func TestAccountUsernameChange(t *testing.T) {
+	fake, host := newFake(t)
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	status, err := client.status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Capabilities["accountUsername"] {
+		t.Fatal("account username capability missing")
+	}
+	if err := client.setAccountUsername("mazenhome", ""); err == nil {
+		t.Fatal("expected current password requirement")
+	}
+	if err := client.setAccountUsername("mazenhome", "right"); err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.accountUser != "mazenhome" || client.username != "mazenhome" {
+		t.Fatalf("username not changed: fake=%s client=%s", fake.accountUser, client.username)
 	}
 }

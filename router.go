@@ -800,6 +800,9 @@ func (c *routerClient) status() (*statusInfo, error) {
 	if _, _, ok := c.dnsPage(); ok {
 		capabilities["dns"] = true
 	}
+	if _, _, _, _, ok := c.accountPage(); ok {
+		capabilities["accountUsername"] = true
+	}
 	if page, fields, ok := c.qosPage(); ok {
 		_ = page
 		for field := range fields {
@@ -1514,5 +1517,116 @@ func (c *routerClient) setDNS(primary, secondary string) error {
 	if !strings.Contains(after, primary) {
 		return errors.New("الراوتر ما قبلش تغيير DNS")
 	}
+	return nil
+}
+
+// accountPage finds the router page that manages the sign-in account,
+// through the router menu first and known Huawei paths after. It only
+// counts when the page exposes a settable username field for the account
+// we are signed in with, so the app never shows a button that cannot work.
+func (c *routerClient) accountPage() (page, domain, userField string, fields map[string]bool, ok bool) {
+	entries := c.menuPages()
+	for _, known := range []string{
+		"html/ssmp/userinfo/userinfo.asp",
+		"html/ssmp/modifypassword/modifypassword.asp",
+		"html/ssmp/account/account.asp",
+		"html/ssmp/user/user.asp",
+	} {
+		entries = append(entries, map[string]string{"name": "userinfo account", "page": known})
+	}
+	for _, entry := range entries {
+		text := strings.ToLower(entry["name"] + " " + entry["page"])
+		if !strings.Contains(text, "userinfo") && !strings.Contains(text, "modifypassword") &&
+			!strings.Contains(text, "account") && !strings.Contains(text, "user") {
+			continue
+		}
+		path := entry["page"]
+		if !strings.HasPrefix(path, "/") {
+			path = "/" + path
+		}
+		body, err := c.get(path)
+		if err != nil {
+			body, err = c.post(path, nil)
+			if err != nil {
+				continue
+			}
+		}
+		pageFields := map[string]bool{}
+		for _, m := range qosFieldRe.FindAllStringSubmatch(body, -1) {
+			pageFields[m[1]] = true
+		}
+		// The account row carries its tree domain and current username.
+		for _, rows := range parseObjects(body, "") {
+			for _, r := range rows {
+				name := firstOf(r, "UserName", "Username", "userName", "Name")
+				dom := firstOf(r, "domain", "Domain")
+				if name == "" || dom == "" {
+					continue
+				}
+				if c.username != "" && !strings.EqualFold(name, c.username) {
+					continue
+				}
+				field := ""
+				for candidate := range pageFields {
+					lower := strings.ToLower(candidate)
+					if lower == "username" || lower == "user_name" || lower == "newusername" {
+						field = candidate
+					}
+				}
+				if field == "" {
+					// Constructor-only pages still accept x.UserName on
+					// the account domain when the row itself names it.
+					if _, has := r["UserName"]; has {
+						field = "UserName"
+					} else {
+						continue
+					}
+				}
+				return path, dom, field, pageFields, true
+			}
+		}
+	}
+	return "", "", "", nil, false
+}
+
+// setAccountUsername changes the router sign-in username on the router
+// itself and reads the page back. The current router page password is
+// sent only when the page asks for it.
+func (c *routerClient) setAccountUsername(newName, currentPassword string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	newName = strings.TrimSpace(newName)
+	if len(newName) < 1 || len(newName) > 32 || strings.ContainsAny(newName, " \t\r\n") {
+		return errors.New("اسم المستخدم لازم يكون من غير مسافات وميزيدش عن 32 حرف")
+	}
+	page, domain, userField, fields, ok := c.accountPage()
+	if !ok {
+		return errors.New("الراوتر ده مش مبين تغيير اسم المستخدم لحسابك، فمش هنقدر نغيره من هنا")
+	}
+	values := url.Values{}
+	values.Set("x."+userField, newName)
+	for field := range fields {
+		lower := strings.ToLower(field)
+		if strings.Contains(lower, "old") && strings.Contains(lower, "pass") ||
+			strings.Contains(lower, "current") && strings.Contains(lower, "pass") ||
+			lower == "password" || lower == "passwd" {
+			if currentPassword == "" {
+				return errors.New("اكتب كلمة سر صفحة الراوتر الحالية عشان الراوتر يقبل التغيير")
+			}
+			values.Set("x."+field, currentPassword)
+		}
+	}
+	requestFile := strings.TrimPrefix(page, "/")
+	if err := c.change("set", "x="+domain+"&RequestFile="+requestFile, values); err != nil {
+		return err
+	}
+	after, err := c.get(page)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(after, newName) {
+		return errors.New("الراوتر ما قبلش تغيير اسم المستخدم")
+	}
+	c.username = newName
 	return nil
 }
