@@ -713,6 +713,20 @@ func (c *routerClient) status() (*statusInfo, error) {
 		}
 	}
 
+	// A router can list more than one internet connection, and the first
+	// one is not always the live one. Connected entries come first so the
+	// app never shows DISCONNECTED while another connection is up.
+	sort.SliceStable(internet, func(a, b int) bool {
+		live := func(i internetInfo) bool {
+			st := strings.ToLower(i.Status)
+			return strings.Contains(st, "connected") && !strings.Contains(st, "disconnected")
+		}
+		if live(internet[a]) != live(internet[b]) {
+			return live(internet[a])
+		}
+		return internet[a].IP != "" && internet[b].IP == ""
+	})
+
 	opticsText, err := c.get(opticsPage)
 	note("إشارة الفايبر", err)
 	optics := row{}

@@ -22,8 +22,8 @@ By Mazen
 وفيه جدولة للواي فاي بالأيام ورقابة بالوقت لكل جهاز وبروفايلات للعيلة بتتسمى وتترص الأول والحظر فيها اختياري بأنواعه من ساعة لساعة أو كل يوم الساعة كذا أو على طول لحد ما تفكه أو لمدة كام ساعة وتوفير للباقة
 وفيه QR للضيوف بيوصّل الضيف على طول ونسخة احتياطية وتنبيهات تقدر تقفلها وسجل لدخول وخروج الأجهزة
 وفيه تنبيه لو جهاز غريب دخل وفحص أمان بضغطة واحدة على قد ما الراوتر يبينه واللي مش باين بيتكتب مش باين من الراوتر
-وفيه قسم للاقتراحات والمشاكل واللي تبعته بيتراجع الأول وبعدين يظهر لو اتقبل
-اختياراتك زي الشكل واللغة والتنبيهات بتتحفظ وترجع زي ما سبتها
+وفيه قسم للاقتراحات والمشاكل، الاقتراحات بتتراجع الأول وبعدين تظهر لو اتقبلت والمشاكل بتتحل ويتقال حلها في ما الجديد
+اختياراتك زي اللغة والتنبيهات بتتحفظ وترجع زي ما سبتها
 وفيه وضع تجريبي تشوف بيه البرنامج من غير ما توصل راوتر والأرقام اللي فيه للتجربة بس
 
 خلي اللاب على شبكة البيت وانت بتستخدم البرنامج
@@ -50,8 +50,8 @@ Block a device and cap its speed and reserve its address and open ports and chan
 Schedule Wi-Fi by day and set time rules per device and family profiles you name and arrange first with optional blocking from one time to another or every day at a set time or until you unblock it or for some hours and a data saver
 Share a guest QR that joins guests right away and keep a backup and notifications you can turn off and a log of devices joining and leaving
 Get an alert when an unknown device joins and run a one press security check as far as the router shows it and anything the router does not show is marked as not shown by the router
-Send suggestions and problems and what you send is reviewed first and then shown if accepted
-Your choices such as look and language and notifications are saved and come back as you left them
+Send suggestions and problems, suggestions are reviewed first and then shown if accepted and problems get fixed and announced in What's new
+Your choices such as language and notifications are saved and come back as you left them
 A demo mode lets you look around without a router and its numbers are for trying only
 
 Keep your laptop on your home network while you use the app

@@ -1,54 +1,62 @@
 window.PULSEGRID_WHATS_NEW = {
-  "0.15.0-beta": {
+  "0.16.0-beta": {
     "ar": [
-      "الشكل الأولاني رجع زي ما كان والثيمات اتشالت خالص",
-      "مفيش دارك ولايت مود تاني البرنامج بقى بشكله الثابت البسيط"
+      "المشاكل اللي تبلغ عنها بتتحل ويتقال في ما الجديد",
+      "ما الجديد اتراجع وبقى أبسط",
+      "اختار الراوتر المحفوظ وبياناته تتحط على طول وبعدين دوس ادخل",
+      "حالة الإنترنت بقت تبان صح ومترجمة"
     ],
     "en": [
-      "The original look is back and themes are gone for good",
-      "No more dark and light modes. The app keeps its one simple look"
+      "Problems you report get fixed and announced in What's new",
+      "What's new was reviewed and simplified",
+      "Choose the saved router, its data fills in, then press Connect",
+      "Internet status now shows correctly and translated"
+    ]
+  },
+  "0.15.0-beta": {
+    "ar": [
+      "الثيم بقى ثابت والشكل الأولاني رجع"
+    ],
+    "en": [
+      "The theme is fixed now and the original look is back"
     ]
   },
   "0.14.0-beta": {
     "ar": [
-      "المشاكل اللي تبلّغ عنها بتتراجع الأول ولما تتحل بتظهر هنا إنها اتحلت",
-      "رسايل التأكيد المهمة بقت بتطلع قدامك على طول",
-      "اسم مستخدم صفحة الراوتر بقى جنب كلمة السر في التسجيل والدخول لو كنت مغيره",
-      "تقدر تغير اسم مستخدم صفحة الراوتر من البرنامج لو الراوتر بيدعمها"
+      "رسايل التأكيد المهمة بتطلع قدامك على طول",
+      "اسم مستخدم صفحة الراوتر جنب كلمة السر في التسجيل والدخول",
+      "تقدر تغير اسم مستخدم صفحة الراوتر لو الراوتر بيدعمها"
     ],
     "en": [
-      "Problems you report are reviewed first, and when fixed they show here as fixed",
-      "Important confirmation messages now come into view right away",
-      "The router page username now sits next to the password when registering and signing in, in case you changed it",
-      "You can change the router page username from the app when the router supports it"
+      "Important confirmation messages come into view right away",
+      "The router page username sits next to the password when registering and signing in",
+      "You can change the router page username when the router supports it"
     ]
   },
   "0.13.3-beta": {
     "ar": [
-      "التسجيل بقى أبسط سمى الراوتر واكتب كلمة السر اللي في ضهره وادخل على طول",
-      "بياناتك المحفوظة بالاسم بتفضل موجودة حتى لو قفلت البرنامج وفتحته",
-      "بروفايلات العيلة بتتسمى وتترص الأول والحظر اختياري بأنواعه من ساعة لساعة أو كل يوم الساعة كذا أو على طول لحد ما تفكه",
-      "كلمة السر الغلط بقت تبان بالأحمر على طول",
-      "خط أنضف والبرنامج بيفتح بشكلك على طول من غير وميض",
-      "قسم الاقتراحات والمشاكل بقى أوضح للي عايز يقترح أو يبلّغ عن مشكلة"
+      "التسجيل أبسط، سمى الراوتر واكتب كلمة السر اللي في ضهره وادخل",
+      "بياناتك المحفوظة بالاسم بتفضل موجودة بعد قفل البرنامج وفتحه",
+      "بروفايلات العيلة بتتسمى الأول والحظر اختياري بأنواعه",
+      "كلمة السر الغلط بتبان بالأحمر على طول",
+      "خط أنضف والبرنامج بيفتح بشكله على طول"
     ],
     "en": [
-      "Registering is simpler now. Name the router, enter the password from its back, and sign in right away",
-      "Your saved data stays under its name even after you close and reopen the app",
-      "Family profiles are named and arranged first, and blocking is optional in all its kinds, from one time to another, every day at a set time, or until you unblock it",
-      "A wrong password now shows in red right away",
-      "A cleaner font, and the app opens in your look right away with no flash",
-      "The suggestions and bugs section is clearer for sending an idea or reporting a problem"
+      "Registering is simpler. Name the router, enter the password from its back, and sign in",
+      "Saved data stays under its name after closing and reopening the app",
+      "Family profiles are named first and blocking is optional in all its kinds",
+      "A wrong password shows in red right away",
+      "A cleaner font and the app opens in its look right away"
     ]
   },
   "0.12.0-beta": {
     "ar": [
       "احفظ بيانات الراوتر باسم واختارها وانت بتسجل دخول",
-      "الرقم السري الغلط بقى يقولك على طول"
+      "الرقم السري الغلط بيقولك على طول"
     ],
     "en": [
       "Save router data by name and choose it when signing in",
-      "A wrong PIN now tells you right away"
+      "A wrong PIN tells you right away"
     ]
   },
   "0.11.0-beta": {
@@ -67,10 +75,10 @@ window.PULSEGRID_WHATS_NEW = {
   },
   "0.10.0-beta": {
     "ar": [
-      "الاقتراحات بتتراجع قبل ما تظهر للكل"
+      "الاقتراحات بتتراجع قبل ما تظهر"
     ],
     "en": [
-      "Suggestions are reviewed before they show to everyone"
+      "Suggestions are reviewed before they show"
     ]
   },
   "0.9.9-beta": {
@@ -85,23 +93,21 @@ window.PULSEGRID_WHATS_NEW = {
   },
   "0.9.8-beta": {
     "ar": [
-      "QR الضيوف بيوصّل الضيف على طول",
-      "الشكل واللغة بيتحفظوا"
+      "QR الضيوف بيوصل الضيف على طول"
     ],
     "en": [
-      "Guest QR joins guests right away",
-      "Your look and language are saved"
+      "Guest QR joins guests right away"
     ]
   },
   "0.9.0-beta": {
     "ar": [
-      "واجهة جديدة أنضف وأهدى",
-      "قسم للاقتراحات",
+      "واجهة أنضف",
+      "قسم للاقتراحات والمشاكل",
       "جدولة الواي فاي بالأيام"
     ],
     "en": [
-      "New cleaner interface",
-      "A suggestions section",
+      "A cleaner interface",
+      "A suggestions and bugs section",
       "Wi-Fi schedule with days"
     ]
   },
@@ -119,12 +125,12 @@ window.PULSEGRID_WHATS_NEW = {
     "ar": [
       "حظر الأجهزة وحد سرعتها",
       "فتح البورتات وتغيير DNS",
-      "QR للضيوف ونسخة احتياطية"
+      "نسخة احتياطية"
     ],
     "en": [
       "Device blocking and speed caps",
       "Port forwarding and DNS",
-      "Guest QR and backup"
+      "Backup"
     ]
   },
   "0.6.0-beta": {
