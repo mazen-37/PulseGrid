@@ -1,4 +1,12 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.17.0-beta": {
+    "ar": [
+      "الاقتراحات والمشاكل اللي فيها ألفاظ مش مناسبة بتترفض قبل ما توصل"
+    ],
+    "en": [
+      "Suggestions and problems with unsuitable language are rejected before they arrive"
+    ]
+  },
   "0.16.0-beta": {
     "ar": [
       "المشاكل اللي تبلغ عنها بتتحل ويتقال في ما الجديد",
