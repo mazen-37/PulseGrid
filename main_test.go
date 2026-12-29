@@ -30,6 +30,8 @@ type fakeRouter struct {
 	dnsPrimary    string
 	sessionDead   bool
 	accountUser   string
+	appBlocked    map[string]bool
+	noAppBlock    bool
 }
 
 func (f *fakeRouter) handler() http.Handler {
@@ -126,6 +128,23 @@ func (f *fakeRouter) handler() http.Handler {
 				f.mu.Unlock()
 				reply(`set.cgi?x=InternetGatewayDevice.LANDevice.1.LANHostConfigManagement&RequestFile=html/bbsp/dns/dns.asp ` +
 					`x.PrimaryDNS x.SecondaryDNS ` + current)
+			case "/html/bbsp/parentalcontrol/parentalcontrol.asp":
+				if f.noAppBlock {
+					w.WriteHeader(404)
+					return
+				}
+				f.mu.Lock()
+				rows := []string{}
+				index := 1
+				for domain := range f.appBlocked {
+					rows = append(rows, fmt.Sprintf(`new stUrlFilter("InternetGatewayDevice.X_HW_Security.UrlFilter.%d","%s","1")`, index, domain))
+					index++
+				}
+				f.mu.Unlock()
+				reply(`function stUrlFilter(domain,Url,Enable) {} ` + strings.Join(rows, "") +
+					` add.cgi?x=InternetGatewayDevice.X_HW_Security.UrlFilter&RequestFile=html/bbsp/parentalcontrol/parentalcontrol.asp ` +
+					`set.cgi?x=InternetGatewayDevice.X_HW_Security&RequestFile=html/bbsp/parentalcontrol/parentalcontrol.asp ` +
+					`x.Url x.Enable x.UrlFilterEnable x.UrlFilterType <option value="1">Blacklist</option><option value="0">Whitelist</option>`)
 			case "/html/bbsp/qos/qos.asp":
 				f.mu.Lock()
 				rules := strings.Join(f.qosMACs, " ")
@@ -170,7 +189,7 @@ func (f *fakeRouter) handler() http.Handler {
 				reply(`new stAssociatedDevice("InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.AssociatedDevice.1",` +
 					`"aa:bb:cc:dd:ee:01","192.168.100.20","-42","30","702","866");`)
 			case "/asp/getMenuArray.asp":
-				menu := `name: "Device Information", url: "html/ssmp/deviceinfo/deviceinfo.asp", name: "QoS Classification", url: "html/bbsp/qos/qos.asp", name: "Static DNS", url: "html/bbsp/dns/dns.asp"`
+				menu := `name: "Device Information", url: "html/ssmp/deviceinfo/deviceinfo.asp", name: "QoS Classification", url: "html/bbsp/qos/qos.asp", name: "Static DNS", url: "html/bbsp/dns/dns.asp", name: "Parental Control", url: "html/bbsp/parentalcontrol/parentalcontrol.asp"`
 				if f.movedReserved {
 					menu += `, name: "DHCP Static IP Configuration", url: "html/bbsp/dhcpservercfg/dhcpstatic.asp"`
 				}
@@ -212,6 +231,16 @@ func (f *fakeRouter) handler() http.Handler {
 						reply("")
 						return
 					}
+					if strings.Contains(r.URL.Query().Get("x"), "UrlFilter") {
+						f.mu.Lock()
+						if f.appBlocked == nil {
+							f.appBlocked = map[string]bool{}
+						}
+						f.appBlocked[r.Form.Get("x.Url")] = true
+						f.mu.Unlock()
+						reply("")
+						return
+					}
 					if strings.Contains(r.URL.Query().Get("x"), "MacFilter") {
 						f.mu.Lock()
 						f.blocked[r.Form.Get("x.SourceMACAddress")] = true
@@ -245,6 +274,13 @@ func (f *fakeRouter) handler() http.Handler {
 								}
 							}
 						}
+						f.mu.Unlock()
+						reply("")
+						return
+					}
+					if strings.Contains(r.URL.Query().Get("x"), "UrlFilter") {
+						f.mu.Lock()
+						f.appBlocked = map[string]bool{}
 						f.mu.Unlock()
 						reply("")
 						return
@@ -967,5 +1003,40 @@ func TestAccountUsernameChange(t *testing.T) {
 	defer fake.mu.Unlock()
 	if fake.accountUser != "mazenhome" || client.username != "mazenhome" {
 		t.Fatalf("username not changed: fake=%s client=%s", fake.accountUser, client.username)
+	}
+}
+
+func TestAppBlockThroughRouterPage(t *testing.T) {
+	fake, host := newFake(t)
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	status, err := client.status()
+	if err != nil || !status.Capabilities["appBlock"] {
+		t.Fatalf("appBlock capability missing: %+v %v", status, err)
+	}
+	if err := client.setAppBlock([]string{"https://www.tiktok.com/@x", "youtube.com"}, true); err != nil {
+		t.Fatal(err)
+	}
+	status, err = client.status()
+	if err != nil || len(status.AppBlocks) != 2 {
+		t.Fatalf("app blocks not read back: %+v %v", status.AppBlocks, err)
+	}
+	if err := client.setAppBlock([]string{"tiktok.com"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.setAppBlock([]string{"not a domain"}, true); err == nil {
+		t.Fatal("invalid domain accepted")
+	}
+	fake.mu.Lock()
+	fake.noAppBlock = true
+	fake.mu.Unlock()
+	blocks, ok := client.appBlocks()
+	if ok || blocks != nil {
+		t.Fatalf("missing page must mean unavailable, got %v %v", blocks, ok)
+	}
+	if err := client.setAppBlock([]string{"example.com"}, true); err == nil {
+		t.Fatal("block without router page must fail plainly")
 	}
 }

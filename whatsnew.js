@@ -1,4 +1,24 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.18.0-beta": {
+    "ar": [
+      "حظر التطبيقات والمواقع من قسم الحماية بضغطة واحدة",
+      "تسجيل راوتر جديد بقى أوضح وبيتفر لتحت للآخر",
+      "شكل البرنامج بقى أرقى وأسهل في العين"
+    ],
+    "en": [
+      "Block apps and websites from Protection with one press",
+      "Registering a new router is clearer and scrolls to the end",
+      "The app look is richer and easier on the eyes"
+    ]
+  },
+  "0.17.1-beta": {
+    "ar": [
+      "تحسينات على ثبات البرنامج"
+    ],
+    "en": [
+      "Improvements to app stability"
+    ]
+  },
   "0.17.0-beta": {
     "ar": [
       "الاقتراحات والمشاكل اللي فيها ألفاظ مش مناسبة بتترفض قبل ما توصل"

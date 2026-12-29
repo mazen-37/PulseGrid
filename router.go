@@ -621,6 +621,7 @@ type forwardInfo struct {
 }
 
 type statusInfo struct {
+	AppBlocks    []appBlockInfo  `json:"appBlocks"`
 	Forwards     []forwardInfo   `json:"forwards"`
 	Capabilities map[string]bool `json:"capabilities"`
 	Model        string          `json:"model"`
@@ -817,6 +818,10 @@ func (c *routerClient) status() (*statusInfo, error) {
 	if _, _, _, _, ok := c.accountPage(); ok {
 		capabilities["accountUsername"] = true
 	}
+	appBlocks, appBlockOK := c.appBlocks()
+	if appBlockOK {
+		capabilities["appBlock"] = true
+	}
 	if page, fields, ok := c.qosPage(); ok {
 		_ = page
 		for field := range fields {
@@ -865,7 +870,8 @@ func (c *routerClient) status() (*statusInfo, error) {
 		},
 		Networks: orEmpty(networks), WifiClients: orEmpty(clients),
 		Devices: orEmpty(deviceList), Reserved: orEmpty(reservedList),
-		Forwards: orEmpty(forwards), Capabilities: capabilities,
+		AppBlocks: orEmpty(appBlocks),
+		Forwards:  orEmpty(forwards), Capabilities: capabilities,
 		Warnings: orEmpty(warnings),
 	}, nil
 }
@@ -1642,5 +1648,293 @@ func (c *routerClient) setAccountUsername(newName, currentPassword string) error
 		return errors.New("الراوتر ما قبلش تغيير اسم المستخدم")
 	}
 	c.username = newName
+	return nil
+}
+
+// ---------- app and website blocking ----------
+// Page-driven like QoS and DNS: the router menu is asked where its
+// parental control or URL filter page lives, known Huawei paths are
+// probed after, and the setting tree plus field names are read from
+// that page's own JavaScript. The feature only counts as available
+// when the page loads and exposes an add tree with a URL field, so
+// the app never shows a button the router cannot honour.
+
+type appBlockInfo struct {
+	Domain string `json:"domain"`
+	URL    string `json:"url"`
+}
+
+type appBlockPage struct {
+	path      string
+	body      string
+	addTree   string
+	urlField  string
+	fields    map[string]bool
+	blacklist string
+}
+
+var (
+	appBlockAddRe  = regexp.MustCompile(`add\.cgi\?x=([A-Za-z0-9_.]+)`)
+	appBlockSetRe  = regexp.MustCompile(`set\.cgi\?x=([A-Za-z0-9_.]+)`)
+	blacklistValRe = regexp.MustCompile(`(?i)(?:value\s*=\s*["']?([0-9A-Za-z_-]+)["']?[^<>]{0,80}black|black[^<>]{0,80}value\s*=\s*["']?([0-9A-Za-z_-]+))`)
+	domainLikeRe   = regexp.MustCompile(`^(?:\*\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$`)
+)
+
+func cleanBlockDomain(raw string) (string, bool) {
+	value := strings.ToLower(strings.TrimSpace(raw))
+	value = strings.TrimPrefix(value, "https://")
+	value = strings.TrimPrefix(value, "http://")
+	value = strings.TrimPrefix(value, "www.")
+	if i := strings.IndexAny(value, "/:?# "); i >= 0 {
+		value = value[:i]
+	}
+	value = strings.Trim(value, ".")
+	if len(value) < 4 || len(value) > 128 || !domainLikeRe.MatchString(value) {
+		return "", false
+	}
+	return value, true
+}
+
+func (c *routerClient) appBlockDiscover() (*appBlockPage, bool) {
+	entries := c.menuPages()
+	for _, known := range []string{
+		"html/bbsp/parentalcontrol/parentalcontrol.asp",
+		"html/bbsp/parentalctrl/parentalctrl.asp",
+		"html/bbsp/parentcontrol/parentcontrol.asp",
+		"html/ssmp/parentalcontrol/parentalcontrol.asp",
+		"html/bbsp/urlfilter/urlfilter.asp",
+		"html/bbsp/urlfiltering/urlfiltering.asp",
+	} {
+		entries = append(entries, map[string]string{"name": "parental control url filter", "page": known})
+	}
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		text := strings.ToLower(entry["name"] + " " + entry["page"])
+		if !strings.Contains(text, "parental") && !strings.Contains(text, "parentcontrol") &&
+			!strings.Contains(text, "urlfilter") && !strings.Contains(text, "url filter") {
+			continue
+		}
+		page := entry["page"]
+		if !strings.HasPrefix(page, "/") {
+			page = "/" + page
+		}
+		if seen[page] {
+			continue
+		}
+		seen[page] = true
+		body, err := c.get(page)
+		if err != nil {
+			body, err = c.post(page, nil)
+			if err != nil {
+				continue
+			}
+		}
+		fields := map[string]bool{}
+		for _, m := range qosFieldRe.FindAllStringSubmatch(body, -1) {
+			fields[m[1]] = true
+		}
+		urlField := ""
+		urlScore := 99
+		for field := range fields {
+			lower := strings.ToLower(field)
+			score := 99
+			switch {
+			case lower == "url" || lower == "website" || lower == "domainname" || lower == "hostname":
+				score = 0
+			case strings.HasSuffix(lower, "url") && !strings.Contains(lower, "enable") && !strings.Contains(lower, "type") && !strings.Contains(lower, "mode") && !strings.Contains(lower, "filter"):
+				score = 1
+			case strings.Contains(lower, "website") || strings.Contains(lower, "domainname"):
+				score = 2
+			}
+			if score < urlScore {
+				urlScore = score
+				urlField = field
+			}
+		}
+		// Constructor-only pages name the URL value in the row itself.
+		if urlField == "" {
+			for _, rows := range parseObjects(body, "") {
+				for _, r := range rows {
+					for key, value := range r {
+						if _, ok := cleanBlockDomain(value); ok && strings.Contains(strings.ToLower(key), "url") {
+							urlField = key
+						}
+					}
+				}
+			}
+		}
+		addTree := ""
+		for _, m := range appBlockAddRe.FindAllStringSubmatch(body, -1) {
+			lower := strings.ToLower(m[1])
+			if strings.Contains(lower, "url") || strings.Contains(lower, "parent") || strings.Contains(lower, "filter") {
+				addTree = m[1]
+				break
+			}
+			if addTree == "" {
+				addTree = m[1]
+			}
+		}
+		if urlField == "" || addTree == "" {
+			continue
+		}
+		blacklist := ""
+		if m := blacklistValRe.FindStringSubmatch(body); m != nil {
+			blacklist = m[1]
+			if blacklist == "" {
+				blacklist = m[2]
+			}
+		}
+		return &appBlockPage{path: page, body: body, addTree: addTree, urlField: urlField, fields: fields, blacklist: blacklist}, true
+	}
+	return nil, false
+}
+
+func (p *appBlockPage) entries() []appBlockInfo {
+	var out []appBlockInfo
+	seen := map[string]bool{}
+	for _, rows := range parseObjects(p.body, "") {
+		for _, r := range rows {
+			dom := firstOf(r, "domain", "Domain")
+			for key, value := range r {
+				if key == "domain" || key == "Domain" {
+					continue
+				}
+				clean, ok := cleanBlockDomain(value)
+				if !ok {
+					continue
+				}
+				lowerKey := strings.ToLower(key)
+				if !strings.Contains(lowerKey, "url") && !strings.Contains(lowerKey, "website") &&
+					!strings.Contains(lowerKey, "domain") && !strings.Contains(lowerKey, "host") {
+					continue
+				}
+				if seen[clean] {
+					continue
+				}
+				seen[clean] = true
+				out = append(out, appBlockInfo{Domain: dom, URL: clean})
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].URL < out[j].URL })
+	return out
+}
+
+func (c *routerClient) appBlocks() ([]appBlockInfo, bool) {
+	page, ok := c.appBlockDiscover()
+	if !ok {
+		return nil, false
+	}
+	return orEmpty(page.entries()), true
+}
+
+// setAppBlock adds or removes domains on the router's own filter page
+// and reads the page back before claiming success.
+func (c *routerClient) setAppBlock(domains []string, block bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var cleaned []string
+	for _, raw := range domains {
+		value, ok := cleanBlockDomain(raw)
+		if !ok {
+			return bilingualError{"اكتب اسم موقع صح زي example.com", "Enter a valid site name such as example.com"}
+		}
+		cleaned = append(cleaned, value)
+	}
+	if len(cleaned) == 0 {
+		return bilingualError{"اختار تطبيق أو اكتب موقع الأول", "Pick an app or enter a site first"}
+	}
+	page, ok := c.appBlockDiscover()
+	if !ok {
+		return bilingualError{"صفحة حظر التطبيقات والمواقع مش ظاهرة لحساب الراوتر ده، فالحظر من هنا مش متاح على الراوتر ده",
+			"The app and website blocking page is not shown to this router account, so blocking from here is unavailable on this router"}
+	}
+	requestFile := strings.TrimPrefix(page.path, "/")
+	present := map[string]appBlockInfo{}
+	for _, e := range page.entries() {
+		present[e.URL] = e
+	}
+	if block {
+		// Turn the filter itself on when the page exposes a switch.
+		for _, m := range appBlockSetRe.FindAllStringSubmatch(page.body, -1) {
+			values := url.Values{}
+			for field := range page.fields {
+				lower := strings.ToLower(field)
+				if strings.Contains(lower, "urlfilter") && strings.Contains(lower, "enable") ||
+					lower == "enable" && strings.Contains(strings.ToLower(m[1]), "filter") {
+					values.Set("x."+field, "1")
+				}
+				if (strings.Contains(lower, "filtertype") || strings.Contains(lower, "urlfiltertype") ||
+					strings.Contains(lower, "filtermode") || strings.Contains(lower, "filterpolicy")) && page.blacklist != "" {
+					values.Set("x."+field, page.blacklist)
+				}
+			}
+			if len(values) > 0 {
+				_ = c.change("set", "x="+m[1]+"&RequestFile="+requestFile, values)
+				break
+			}
+		}
+		for _, domain := range cleaned {
+			if _, exists := present[domain]; exists {
+				continue
+			}
+			values := url.Values{"x." + page.urlField: {domain}}
+			for field := range page.fields {
+				lower := strings.ToLower(field)
+				switch {
+				case lower == "enable" || strings.HasSuffix(lower, "enable"):
+					values.Set("x."+field, "1")
+				case (strings.Contains(lower, "filtertype") || strings.Contains(lower, "urlfiltertype") ||
+					strings.Contains(lower, "filtermode") || strings.Contains(lower, "filterpolicy") ||
+					lower == "mode" || lower == "type") && page.blacklist != "":
+					values.Set("x."+field, page.blacklist)
+				}
+			}
+			if err := c.change("add", "x="+page.addTree+"&RequestFile="+requestFile, values); err != nil {
+				return err
+			}
+		}
+		after, ok := c.appBlocks()
+		if !ok {
+			return bilingualError{"الراوتر ما قبلش حظر التطبيق", "The router did not accept the app block"}
+		}
+		found := map[string]bool{}
+		for _, e := range after {
+			found[e.URL] = true
+		}
+		for _, domain := range cleaned {
+			if !found[domain] {
+				return bilingualError{"الراوتر ما قبلش حظر " + domain, "The router did not accept blocking " + domain}
+			}
+		}
+		return nil
+	}
+	for _, domain := range cleaned {
+		entry, exists := present[domain]
+		if !exists {
+			continue
+		}
+		if entry.Domain == "" {
+			return bilingualError{"مش قادر أعرف قاعدة الحظر دي في الراوتر عشان أفكها", "Could not identify this blocking rule on the router to remove it"}
+		}
+		parent := page.addTree
+		if i := strings.LastIndex(entry.Domain, "."); i > 0 {
+			parent = entry.Domain[:i]
+		}
+		if err := c.change("del", "x="+parent+"&RequestFile="+requestFile, url.Values{entry.Domain: {""}}); err != nil {
+			return err
+		}
+	}
+	after, ok := c.appBlocks()
+	if !ok {
+		return bilingualError{"الراوتر ما قبلش فك الحظر", "The router did not accept removing the block"}
+	}
+	for _, e := range after {
+		for _, domain := range cleaned {
+			if e.URL == domain {
+				return bilingualError{"الراوتر ما قبلش فك حظر " + domain, "The router did not accept unblocking " + domain}
+			}
+		}
+	}
 	return nil
 }

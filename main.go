@@ -23,7 +23,7 @@ import (
 // whole folder also packed every older interface left in the repository
 // into the program, growing it and keeping old wording inside the file.
 //
-//go:embed ui-dist/index.html ui-dist/assets/index-B0Bta4nL.js ui-dist/assets/style-CIK2WFC1.css
+//go:embed ui-dist/index.html ui-dist/assets/index-DMEctZeS.js ui-dist/assets/style-D5xOf2WN.css
 var uiDist embed.FS
 
 //go:embed qrcode.min.js
@@ -131,6 +131,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("/api/wifi-enabled", a.wifiEnabled)
 	mux.HandleFunc("/api/qos", a.qos)
 	mux.HandleFunc("/api/dns", a.dns)
+	mux.HandleFunc("/api/app-block", a.appBlock)
 	mux.HandleFunc("/api/account-username", a.accountUsername)
 	mux.HandleFunc("/api/ping", a.ping)
 	mux.HandleFunc("/api/speedtest", a.speedtest)
@@ -906,5 +907,26 @@ func (a *app) accountUsername(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = a.store.saveLocked()
 	a.store.mu.Unlock()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *app) appBlock(w http.ResponseWriter, r *http.Request) {
+	s, err := a.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body struct {
+		Domains []string `json:"domains"`
+		Block   bool     `json:"block"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.client.setAppBlock(body.Domains, body.Block); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
