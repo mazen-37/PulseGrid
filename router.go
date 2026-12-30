@@ -602,13 +602,13 @@ type wifiClient struct {
 }
 
 type deviceInfo struct {
-	IP       string  `json:"ip"`
-	MAC      string  `json:"mac"`
-	Name     string  `json:"name"`
-	Link     string  `json:"link"`
-	Online   bool    `json:"online"`
-	Reserved bool    `json:"reserved"`
-	Blocked  bool    `json:"blocked"`
+	IP        string  `json:"ip"`
+	MAC       string  `json:"mac"`
+	Name      string  `json:"name"`
+	Link      string  `json:"link"`
+	Online    bool    `json:"online"`
+	Reserved  bool    `json:"reserved"`
+	Blocked   bool    `json:"blocked"`
 	DownBytes *uint64 `json:"downBytes,omitempty"`
 	UpBytes   *uint64 `json:"upBytes,omitempty"`
 }
@@ -630,24 +630,25 @@ type forwardInfo struct {
 }
 
 type statusInfo struct {
-	AppBlocks    []appBlockInfo  `json:"appBlocks"`
-	Forwards     []forwardInfo   `json:"forwards"`
-	Capabilities map[string]bool `json:"capabilities"`
-	Model        string          `json:"model"`
-	Firmware     string          `json:"firmware"`
-	Uptime       *int64          `json:"uptime"`
-	Internet     []internetInfo  `json:"internet"`
-	Fiber        fiberInfo       `json:"fiber"`
-	Networks     []networkInfo   `json:"networks"`
-	WifiClients  []wifiClient    `json:"wifiClients"`
-	Devices      []deviceInfo    `json:"devices"`
-	Reserved     []reservedInfo  `json:"reserved"`
-	Warnings     []string        `json:"warnings"`
-	Self         selfInfo             `json:"self"`
-	Health       healthInfo           `json:"health"`
-	Traffic      trafficCounters      `json:"traffic"`
-	Line         lineInfo             `json:"line"`
-	Extras       map[string]extraInfo `json:"extras"`
+	AppBlocks      []appBlockInfo       `json:"appBlocks"`
+	AppBlockMethod string               `json:"appBlockMethod"`
+	Forwards       []forwardInfo        `json:"forwards"`
+	Capabilities   map[string]bool      `json:"capabilities"`
+	Model          string               `json:"model"`
+	Firmware       string               `json:"firmware"`
+	Uptime         *int64               `json:"uptime"`
+	Internet       []internetInfo       `json:"internet"`
+	Fiber          fiberInfo            `json:"fiber"`
+	Networks       []networkInfo        `json:"networks"`
+	WifiClients    []wifiClient         `json:"wifiClients"`
+	Devices        []deviceInfo         `json:"devices"`
+	Reserved       []reservedInfo       `json:"reserved"`
+	Warnings       []string             `json:"warnings"`
+	Self           selfInfo             `json:"self"`
+	Health         healthInfo           `json:"health"`
+	Traffic        trafficCounters      `json:"traffic"`
+	Line           lineInfo             `json:"line"`
+	Extras         map[string]extraInfo `json:"extras"`
 }
 
 func bandOf(channel string) string {
@@ -894,8 +895,8 @@ func (c *routerClient) status() (*statusInfo, error) {
 		},
 		Networks: orEmpty(networks), WifiClients: orEmpty(clients),
 		Devices: orEmpty(deviceList), Reserved: orEmpty(reservedList),
-		AppBlocks: orEmpty(appBlocks),
-		Forwards:  orEmpty(forwards), Capabilities: capabilities,
+		AppBlocks: orEmpty(appBlocks), AppBlockMethod: c.appBlockMethod(),
+		Forwards: orEmpty(forwards), Capabilities: capabilities,
 		Warnings: orEmpty(warnings),
 		Self:     localIdentity(c.hostName),
 		Health:   extractHealth(parseObjects(infoPageText, "")),
@@ -1730,17 +1731,27 @@ func (c *routerClient) appBlockDiscover() (*appBlockPage, bool) {
 		"html/bbsp/parentalcontrol/parentalcontrol.asp",
 		"html/bbsp/parentalctrl/parentalctrl.asp",
 		"html/bbsp/parentcontrol/parentcontrol.asp",
+		"html/bbsp/parentctrl/parentctrl.asp",
 		"html/ssmp/parentalcontrol/parentalcontrol.asp",
+		"html/amp/parentalcontrol/parentalcontrol.asp",
 		"html/bbsp/urlfilter/urlfilter.asp",
 		"html/bbsp/urlfiltering/urlfiltering.asp",
+		"html/bbsp/websitefilter/websitefilter.asp",
+		"html/bbsp/webfilter/webfilter.asp",
+		"html/bbsp/filterurl/filterurl.asp",
+		"html/bbsp/parentalcontrol/template.asp",
+		"html/bbsp/parentalcontrol/parentalcontroltemplate.asp",
+		"html/bbsp/parentalcontrol/overview.asp",
 	} {
 		entries = append(entries, map[string]string{"name": "parental control url filter", "page": known})
 	}
 	seen := map[string]bool{}
 	for _, entry := range entries {
 		text := strings.ToLower(entry["name"] + " " + entry["page"])
-		if !strings.Contains(text, "parental") && !strings.Contains(text, "parentcontrol") &&
-			!strings.Contains(text, "urlfilter") && !strings.Contains(text, "url filter") {
+		if !strings.Contains(text, "parent") && !strings.Contains(text, "url") &&
+			!strings.Contains(text, "website") && !strings.Contains(text, "web filter") &&
+			!strings.Contains(text, "restrict") && !strings.Contains(text, "child") &&
+			!strings.Contains(text, "family") {
 			continue
 		}
 		page := entry["page"]
@@ -1757,6 +1768,15 @@ func (c *routerClient) appBlockDiscover() (*appBlockPage, bool) {
 			if err != nil {
 				continue
 			}
+		}
+		for _, m := range regexp.MustCompile(`([A-Za-z0-9_./-]*(?:parent|url|template|filter)[A-Za-z0-9_./-]*\.asp)`).FindAllStringSubmatch(body, -1) {
+			linked := m[1]
+			if !strings.HasPrefix(linked, "html/") && !strings.HasPrefix(linked, "/") {
+				if i := strings.LastIndex(page, "/"); i > 0 {
+					linked = strings.TrimPrefix(page[:i+1], "/") + linked
+				}
+			}
+			entries = append(entries, map[string]string{"name": "parental url template", "page": linked})
 		}
 		fields := map[string]bool{}
 		for _, m := range qosFieldRe.FindAllStringSubmatch(body, -1) {
@@ -1850,16 +1870,47 @@ func (p *appBlockPage) entries() []appBlockInfo {
 }
 
 func (c *routerClient) appBlocks() ([]appBlockInfo, bool) {
-	page, ok := c.appBlockDiscover()
-	if !ok {
-		return nil, false
+	if page, ok := c.appBlockDiscover(); ok {
+		return orEmpty(page.entries()), true
 	}
-	return orEmpty(page.entries()), true
+	if entries, ok := c.dnsHostBlocks(); ok {
+		return orEmpty(entries), true
+	}
+	return nil, false
 }
 
-// setAppBlock adds or removes domains on the router's own filter page
-// and reads the page back before claiming success.
+func (c *routerClient) appBlockMethod() string {
+	if page, ok := c.appBlockDiscover(); ok {
+		if strings.Contains(strings.ToLower(page.addTree+page.path), "template") {
+			return "template"
+		}
+		return "urlfilter"
+	}
+	if _, ok := c.dnsHostBlocks(); ok {
+		return "dnshost"
+	}
+	if _, _, ok := c.dnsPage(); ok {
+		return "familydns"
+	}
+	return "none"
+}
+
+// setAppBlock tries the router filter or parental template page first,
+// then the static DNS host table, and only claims success after a
+// readback shows the domain in whichever place accepted it.
 func (c *routerClient) setAppBlock(domains []string, block bool) error {
+	directErr := c.setAppBlockDirect(domains, block)
+	if directErr == nil {
+		return nil
+	}
+	if err := c.setDNSHostBlock(domains, block); err == nil {
+		return nil
+	}
+	return bilingualError{"الراوتر ما قبلش الحظر لا من صفحة الرقابة وفلتر الروابط ولا من جدول DNS الثابت، فالحظر ما اتنفذش. جرب تدخل بحساب له صلاحية أكبر أو ابعت ملف التشخيص",
+		"The router accepted the block neither through its parental or URL filter page nor its static DNS table, so nothing was blocked. Try an account with more access or send the diagnostics file"}
+}
+
+func (c *routerClient) setAppBlockDirect(domains []string, block bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var cleaned []string
@@ -1904,23 +1955,41 @@ func (c *routerClient) setAppBlock(domains []string, block bool) error {
 			}
 		}
 		for _, domain := range cleaned {
-			if _, exists := present[domain]; exists {
-				continue
-			}
-			values := url.Values{"x." + page.urlField: {domain}}
-			for field := range page.fields {
-				lower := strings.ToLower(field)
-				switch {
-				case lower == "enable" || strings.HasSuffix(lower, "enable"):
-					values.Set("x."+field, "1")
-				case (strings.Contains(lower, "filtertype") || strings.Contains(lower, "urlfiltertype") ||
-					strings.Contains(lower, "filtermode") || strings.Contains(lower, "filterpolicy") ||
-					lower == "mode" || lower == "type") && page.blacklist != "":
-					values.Set("x."+field, page.blacklist)
+			for _, variant := range []string{domain, "www." + domain} {
+				if _, exists := present[variant]; exists {
+					continue
 				}
-			}
-			if err := c.change("add", "x="+page.addTree+"&RequestFile="+requestFile, values); err != nil {
-				return err
+				values := url.Values{"x." + page.urlField: {variant}}
+				for field := range page.fields {
+					lower := strings.ToLower(field)
+					switch {
+					case lower == "enable" || strings.HasSuffix(lower, "enable"):
+						values.Set("x."+field, "1")
+					case (strings.Contains(lower, "filtertype") || strings.Contains(lower, "urlfiltertype") ||
+						strings.Contains(lower, "filtermode") || strings.Contains(lower, "filterpolicy") ||
+						lower == "mode" || lower == "type") && page.blacklist != "":
+						values.Set("x."+field, page.blacklist)
+					case strings.Contains(lower, "templatename") || lower == "name":
+						values.Set("x."+field, "PulseGrid")
+					case strings.Contains(lower, "alldevice") || strings.Contains(lower, "applyall") || strings.Contains(lower, "allmac"):
+						values.Set("x."+field, "1")
+					case strings.Contains(lower, "macaddress") || strings.Contains(lower, "devicemac") || lower == "mac":
+						if devices, err := c.devicesRaw(); err == nil {
+							var macs []string
+							for _, d := range devices {
+								if d["MacAddr"] != "" {
+									macs = append(macs, d["MacAddr"])
+								}
+							}
+							if len(macs) > 0 {
+								values.Set("x."+field, strings.Join(macs, ","))
+							}
+						}
+					}
+				}
+				if err := c.change("add", "x="+page.addTree+"&RequestFile="+requestFile, values); err != nil {
+					return err
+				}
 			}
 		}
 		after, ok := c.appBlocks()
