@@ -1,4 +1,24 @@
 window.PULSEGRID_WHATS_NEW = {
+  "0.19.0-beta": {
+    "ar": [
+      "تجربة جديدة كاملة بلوحة رئيسية وأدوات سريعة وبحث فوري عن أي أداة",
+      "وضع فاتح وغامق بواجهة زجاجية هادية واختيارك بيتحفظ في البرنامج",
+      "إيقاف النت مؤقتًا عن أي جهاز ويرجع لوحده وجهازك محمي من الحظر بالغلط",
+      "حماية عائلية بضغطة وحظر تطبيقات وأسرع DNS للجيمنج والاستريم بقياس فعلي",
+      "سرعة لحظية وباقة شهرية بتنبيه قرب النفاد ورسم استهلاك لحد 60 يوم",
+      "استقرار النت وجودة الخط وPing وتتبع الطريق ورادار أجهزة وكارت لكل جهاز",
+      "سجل أحداث محفوظ وكارت ضيوف للطباعة وشرح التحكم من بره البيت بأمان"
+    ],
+    "en": [
+      "A whole new experience with a home dashboard, quick tools and instant tool search",
+      "Light and dark modes with a calm glass look, and your choice is saved in the app",
+      "Pause internet for any device and it returns on its own, and your device is protected from accidental blocking",
+      "One press family protection, app blocking and fastest DNS for gaming and streaming, measured for real",
+      "Live speed, a monthly data plan with near end alerts and a usage chart up to 60 days",
+      "Connection stability, line quality, ping and traceroute, a device radar and a card for each device",
+      "A saved event log, a printable guest card and a safe guide for controlling from outside the home"
+    ]
+  },
   "0.18.0-beta": {
     "ar": [
       "حظر التطبيقات والمواقع من قسم الحماية بضغطة واحدة",

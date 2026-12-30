@@ -5,7 +5,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 )
+
+// Settings saves merge into one file. Without a lock, two saves at the
+// same moment (the theme choice and the device radar, say) each load the
+// old file and the later write drops the earlier key, so a choice the
+// user made quietly vanished after closing the app.
+var settingsMu sync.Mutex
 
 // Interface settings live in the app itself, not the browser, because the
 // local address changes every run and the browser forgets its storage.
@@ -44,6 +51,8 @@ func (a *app) settings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
 	settings := loadSettings()
 	for key, value := range incoming {
 		if len(value) > 512*1024 {

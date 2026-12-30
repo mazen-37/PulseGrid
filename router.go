@@ -183,6 +183,8 @@ type routerClient struct {
 	reservedPath string
 	mu           sync.Mutex
 	http         *http.Client
+	menuCache    []map[string]string
+	menuAt       time.Time
 }
 
 func newRouterClient(username, password, host string) *routerClient {
@@ -415,6 +417,9 @@ func ipLess(a, b net.IP) bool {
 }
 
 func (c *routerClient) menuPages() []map[string]string {
+	if c.menuCache != nil && time.Since(c.menuAt) < 30*time.Second {
+		return c.menuCache
+	}
 	menu, err := c.post("/asp/getMenuArray.asp", nil)
 	if err != nil {
 		return nil
@@ -423,6 +428,7 @@ func (c *routerClient) menuPages() []map[string]string {
 	for _, m := range menuRe.FindAllStringSubmatch(menu, -1) {
 		pages = append(pages, map[string]string{"name": m[1], "page": m[2]})
 	}
+	c.menuCache, c.menuAt = pages, time.Now()
 	return pages
 }
 
@@ -582,6 +588,7 @@ type networkInfo struct {
 	Security string `json:"security,omitempty"`
 	WPS      *bool  `json:"wps,omitempty"`
 	Guest    *bool  `json:"guest,omitempty"`
+	Hidden   *bool  `json:"hidden,omitempty"`
 }
 
 type wifiClient struct {
@@ -595,13 +602,15 @@ type wifiClient struct {
 }
 
 type deviceInfo struct {
-	IP       string `json:"ip"`
-	MAC      string `json:"mac"`
-	Name     string `json:"name"`
-	Link     string `json:"link"`
-	Online   bool   `json:"online"`
-	Reserved bool   `json:"reserved"`
-	Blocked  bool   `json:"blocked"`
+	IP       string  `json:"ip"`
+	MAC      string  `json:"mac"`
+	Name     string  `json:"name"`
+	Link     string  `json:"link"`
+	Online   bool    `json:"online"`
+	Reserved bool    `json:"reserved"`
+	Blocked  bool    `json:"blocked"`
+	DownBytes *uint64 `json:"downBytes,omitempty"`
+	UpBytes   *uint64 `json:"upBytes,omitempty"`
 }
 
 type reservedInfo struct {
@@ -634,6 +643,11 @@ type statusInfo struct {
 	Devices      []deviceInfo    `json:"devices"`
 	Reserved     []reservedInfo  `json:"reserved"`
 	Warnings     []string        `json:"warnings"`
+	Self         selfInfo             `json:"self"`
+	Health       healthInfo           `json:"health"`
+	Traffic      trafficCounters      `json:"traffic"`
+	Line         lineInfo             `json:"line"`
+	Extras       map[string]extraInfo `json:"extras"`
 }
 
 func bandOf(channel string) string {
@@ -755,6 +769,7 @@ func (c *routerClient) status() (*statusInfo, error) {
 			Security:    firstOf(r, "BeaconType", "SecurityMode", "BasicEncryptionModes", "WPAEncryptionModes", "EncryptionMode", "AuthMode"),
 			WPS:         boolField(r, "WPSEnable", "X_HW_WPSEnable", "WpsEnable", "EnableWPS", "WPS"),
 			Guest:       boolField(r, "X_HW_GuestEnable", "GuestEnable", "IsGuest", "X_HW_IsGuest", "GuestNetwork"),
+			Hidden:      func() *bool { _, hidden := hiddenField(r); return hidden }(),
 		})
 	}
 
@@ -835,14 +850,23 @@ func (c *routerClient) status() (*statusInfo, error) {
 		}
 	}
 
+	if _, ok := c.wanDomain(); ok {
+		capabilities["wanReconnect"] = true
+	}
+	devCounters := deviceCounters(devices)
 	var deviceList []deviceInfo
 	for _, d := range devices {
-		deviceList = append(deviceList, deviceInfo{
+		entry := deviceInfo{
 			IP: d["IpAddr"], MAC: d["MacAddr"], Name: d["HostName"],
 			Link: linkOf(d["Port"]), Online: d["DevStatus"] == "Online",
 			Reserved: reservedMACs[strings.ToLower(d["MacAddr"])],
 			Blocked:  blockedMACs[strings.ToLower(d["MacAddr"])],
-		})
+		}
+		if pair, ok := devCounters[strings.ToUpper(d["MacAddr"])]; ok {
+			down, up := pair[0], pair[1]
+			entry.DownBytes, entry.UpBytes = &down, &up
+		}
+		deviceList = append(deviceList, entry)
 	}
 	var reservedList []reservedInfo
 	for _, r := range reserved {
@@ -873,6 +897,11 @@ func (c *routerClient) status() (*statusInfo, error) {
 		AppBlocks: orEmpty(appBlocks),
 		Forwards:  orEmpty(forwards), Capabilities: capabilities,
 		Warnings: orEmpty(warnings),
+		Self:     localIdentity(c.hostName),
+		Health:   extractHealth(parseObjects(infoPageText, "")),
+		Traffic:  statusTraffic(wanList, wanFields, devCounters),
+		Line:     statusLine(infoPageText, opticsText, wanList, wanFields, optics),
+		Extras:   c.extras(),
 	}, nil
 }
 

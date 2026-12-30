@@ -23,7 +23,7 @@ import (
 // whole folder also packed every older interface left in the repository
 // into the program, growing it and keeping old wording inside the file.
 //
-//go:embed ui-dist/index.html ui-dist/assets/index-DMEctZeS.js ui-dist/assets/style-D5xOf2WN.css
+//go:embed ui-dist/index.html ui-dist/assets/index-BItwHNXv.js ui-dist/assets/style-BwpHsE69.css
 var uiDist embed.FS
 
 //go:embed qrcode.min.js
@@ -44,11 +44,13 @@ type session struct {
 }
 
 type app struct {
-	store    *profileStore
-	mu       sync.Mutex
-	sessions map[string]*session
-	server   *http.Server
-	unlocked bool
+	store              *profileStore
+	mu                 sync.Mutex
+	sessions           map[string]*session
+	server             *http.Server
+	unlocked           bool
+	lastDeviceCounters map[string][2]uint64
+	lastDeviceAt       time.Time
 }
 
 func main() {
@@ -151,6 +153,18 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("/api/settings", a.settings)
 	mux.HandleFunc("/api/discover-router", a.discoverRouter)
 	mux.HandleFunc("/api/security-audit", a.securityAudit)
+	mux.HandleFunc("/api/events", a.events)
+	mux.HandleFunc("/api/events/clear", a.clearEvents)
+	mux.HandleFunc("/api/traffic", a.traffic)
+	mux.HandleFunc("/api/latency", a.latency)
+	mux.HandleFunc("/api/wifi-signal", a.wifiSignalHandler)
+	mux.HandleFunc("/api/family-dns", a.familyDNS)
+	mux.HandleFunc("/api/dns-benchmark", a.dnsBenchmark)
+	mux.HandleFunc("/api/stability", a.stability)
+	mux.HandleFunc("/api/net-tools", a.netTools)
+	mux.HandleFunc("/api/wifi-hidden", a.wifiHidden)
+	mux.HandleFunc("/api/router-extra", a.routerExtra)
+	mux.HandleFunc("/api/wan-reconnect", a.wanReconnect)
 	return a.guard(mux)
 }
 
@@ -218,16 +232,10 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 		}
 		page = strings.Replace(page, `<html lang="ar" dir="rtl">`,
 			`<html lang="`+lang+`" dir="`+dir+`">`, 1)
-		backgrounds := map[string]string{
-			"gothic":    "#101314",
-			"chocolate": "light-dark(#FFFCF7, #141010)",
-			"matcha":    "light-dark(#f0f0e0, #12140e)",
-			"stone":     "light-dark(#f0f0f7, #101018)",
-			"neutral":   "light-dark(#F1F4F7, #111112)",
-		}
-		background := backgrounds[boot["theme"]]
-		if background == "" {
-			background = backgrounds["gothic"]
+		// Only two modes now, light and dark. Older saved looks land on dark.
+		background := "#0b100e"
+		if boot["theme"] == "light" {
+			background = "#edf1e9"
 		}
 		inject := "<style>body{background:" + background + "}</style>" +
 			"<script>window.__PULSEGRID_BOOT__=" + string(encoded) + ";</script>"
@@ -475,6 +483,7 @@ func (a *app) status(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	a.feedTraffic(status.Traffic)
 	writeJSON(w, map[string]any{"router": s.profile, "status": status})
 }
 
@@ -526,16 +535,36 @@ func (a *app) block(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		MAC   string `json:"mac"`
-		Block bool   `json:"block"`
+		MAC    string `json:"mac"`
+		Block  bool   `json:"block"`
+		Reason string `json:"reason"`
+		Name   string `json:"name"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
+	if body.Block && isSelfMAC(s.profile.Host, body.MAC) {
+		writeError(w, errSelfBlock)
+		return
+	}
 	if err := s.client.setBlocked(body.MAC, body.Block); err != nil {
 		writeError(w, err)
 		return
+	}
+	name := body.Name
+	if name == "" {
+		name = body.MAC
+	}
+	switch {
+	case body.Block && body.Reason == "pause":
+		logEvent("pause-start", name)
+	case !body.Block && body.Reason == "pause":
+		logEvent("pause-end", name)
+	case body.Block:
+		logEvent("block", name)
+	default:
+		logEvent("unblock", name)
 	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
@@ -645,6 +674,10 @@ func (a *app) qos(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if body.CapMbps > 0 && isSelfMAC(s.profile.Host, body.MAC) {
+		writeError(w, errSelfBlock)
+		return
+	}
 	if err := s.client.setDeviceQoS(body.MAC, body.Level, body.CapMbps); err != nil {
 		writeError(w, err)
 		return
@@ -695,6 +728,7 @@ func (a *app) reboot(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	logEvent("reboot", s.profile.Name)
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

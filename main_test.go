@@ -32,6 +32,12 @@ type fakeRouter struct {
 	accountUser   string
 	appBlocked    map[string]bool
 	noAppBlock    bool
+	firewallOn    string
+	dmzIP         string
+	ftpOn         string
+	portMode      string
+	hiddenSSID    string
+	wanEnable     string
 }
 
 func (f *fakeRouter) handler() http.Handler {
@@ -61,22 +67,28 @@ func (f *fakeRouter) handler() http.Handler {
 					return
 				}
 				reply("var dev_uptime = '90061';" +
-					`function stDeviceInfo(domain,ModelName,SoftwareVersion,SerialNumber) {}` +
-					`new stDeviceInfo("d","HG8145V5","V5R021","secret-serial");`)
+					`function stDeviceInfo(domain,ModelName,SoftwareVersion,SerialNumber,CpuUsage,MemUsage,BoardTemperature) {}` +
+					`new stDeviceInfo("d","HG8145V5","V5R021","secret-serial","23","61","52");`)
 			case wanFieldsPage:
-				reply("function Wan(domain,Name,ServiceList,ConnectionStatus,IPAddress) {}")
+				reply("function Wan(domain,Name,ServiceList,ConnectionStatus,IPAddress,BytesReceived,BytesSent,Enable) {}")
 			case opticsPage:
 				reply(`function stOpticInfo(domain,LinkStatus,revOpticPower,transOpticPower,temperature) {}` +
 					`new stOpticInfo("d","ok","-21.50","2.30","48");`)
 			case wifiPage:
-				reply(`function stWlan(domain,ssid,enable,Channel,AutoChannelEnable,X_HW_Standard) {}` +
-					`new stWlan("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1","` + f.ssid + `","` + f.wlanOn + `","9","1","802.11n");` +
-					`new stWlan("InternetGatewayDevice.LANDevice.1.WLANConfiguration.5","HomeNet-5G","1","36","1","802.11ac");` +
+				f.mu.Lock()
+				advertise := "1"
+				if f.hiddenSSID == "1" {
+					advertise = "0"
+				}
+				f.mu.Unlock()
+				reply(`function stWlan(domain,ssid,enable,Channel,AutoChannelEnable,X_HW_Standard,SSIDAdvertisementEnabled) {}` +
+					`new stWlan("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1","` + f.ssid + `","` + f.wlanOn + `","9","1","802.11n","` + advertise + `");` +
+					`new stWlan("InternetGatewayDevice.LANDevice.1.WLANConfiguration.5","HomeNet-5G","1","36","1","802.11ac","1");` +
 					`function stAssociatedDevice(domain,AssociatedDeviceMACAddress,AssociatedDeviceIPAddress,X_HW_RSSI,X_HW_SNR,X_HW_RxRate,X_HW_TxRate) {}`)
 			case devicesPage:
-				reply(`function USERDevice(Domain,IpAddr,MacAddr,Port,DevStatus,HostName) {}` +
-					`new USERDevice("d1","192.168.100.20","aa:bb:cc:dd:ee:01","SSID5","Online","Phone");` +
-					`new USERDevice("d2","192.168.100.21","aa:bb:cc:dd:ee:02","LAN4","Offline","TV");`)
+				reply(`function USERDevice(Domain,IpAddr,MacAddr,Port,DevStatus,HostName,BytesReceived,BytesSent) {}` +
+					`new USERDevice("d1","192.168.100.20","aa:bb:cc:dd:ee:01","SSID5","Online","Phone","5000000","1000000");` +
+					`new USERDevice("d2","192.168.100.21","aa:bb:cc:dd:ee:02","LAN4","Offline","TV","2000000","500000");`)
 			case reservedPage, "/html/bbsp/dhcpservercfg/dhcpstatic.asp":
 				if f.movedReserved && r.URL.Path == reservedPage {
 					w.WriteHeader(404)
@@ -145,7 +157,23 @@ func (f *fakeRouter) handler() http.Handler {
 					` add.cgi?x=InternetGatewayDevice.X_HW_Security.UrlFilter&RequestFile=html/bbsp/parentalcontrol/parentalcontrol.asp ` +
 					`set.cgi?x=InternetGatewayDevice.X_HW_Security&RequestFile=html/bbsp/parentalcontrol/parentalcontrol.asp ` +
 					`x.Url x.Enable x.UrlFilterEnable x.UrlFilterType <option value="1">Blacklist</option><option value="0">Whitelist</option>`)
-			case "/html/bbsp/qos/qos.asp":
+			case "/html/bbsp/firewall/firewall.asp":
+			f.mu.Lock(); on := f.firewallOn; f.mu.Unlock()
+			if on == "" { on = "1" }
+			reply(`function stFirewall(domain,Enable) {} new stFirewall("InternetGatewayDevice.X_HW_Security.Firewall","` + on + `");`)
+		case "/html/bbsp/dmz/dmz.asp":
+			f.mu.Lock(); ip := f.dmzIP; f.mu.Unlock()
+			if ip == "" { ip = "192.168.100.50" }
+			reply(`function stDmz(domain,Enable,DMZHostIPAddress) {} new stDmz("InternetGatewayDevice.X_HW_Security.DMZ","1","` + ip + `");`)
+		case "/html/bbsp/ftp/ftp.asp":
+			f.mu.Lock(); on := f.ftpOn; f.mu.Unlock()
+			if on == "" { on = "0" }
+			reply(`function stFtp(domain,Enable) {} new stFtp("InternetGatewayDevice.X_HW_FTP","` + on + `");`)
+		case "/html/bbsp/portmode/portmode.asp":
+			f.mu.Lock(); mode := f.portMode; f.mu.Unlock()
+			if mode == "" { mode = "LAN" }
+			reply(`function stPortMode(domain,PortMode) {} new stPortMode("InternetGatewayDevice.LANDevice.1.X_HW_PortMode","` + mode + `");`)
+		case "/html/bbsp/qos/qos.asp":
 				f.mu.Lock()
 				rules := strings.Join(f.qosMACs, " ")
 				f.mu.Unlock()
@@ -184,12 +212,12 @@ func (f *fakeRouter) handler() http.Handler {
 			case tokenPage:
 				reply("session-token")
 			case wanListPage:
-				reply(`function Wan(domain,Name,ServiceList,ConnectionStatus,IPAddress) {} new Wan("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1","INTERNET","INTERNET","Connected","203.0.113.7");`)
+				reply(`function Wan(domain,Name,ServiceList,ConnectionStatus,IPAddress,BytesReceived,BytesSent,Enable) {} new Wan("InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1","INTERNET","INTERNET","Connected","203.0.113.7","900000000","100000000","1");`)
 			case wifiClients:
 				reply(`new stAssociatedDevice("InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.AssociatedDevice.1",` +
 					`"aa:bb:cc:dd:ee:01","192.168.100.20","-42","30","702","866");`)
 			case "/asp/getMenuArray.asp":
-				menu := `name: "Device Information", url: "html/ssmp/deviceinfo/deviceinfo.asp", name: "QoS Classification", url: "html/bbsp/qos/qos.asp", name: "Static DNS", url: "html/bbsp/dns/dns.asp", name: "Parental Control", url: "html/bbsp/parentalcontrol/parentalcontrol.asp"`
+				menu := `name: "Device Information", url: "html/ssmp/deviceinfo/deviceinfo.asp", name: "QoS Classification", url: "html/bbsp/qos/qos.asp", name: "Static DNS", url: "html/bbsp/dns/dns.asp", name: "Parental Control", url: "html/bbsp/parentalcontrol/parentalcontrol.asp", name: "Firewall", url: "html/bbsp/firewall/firewall.asp", name: "DMZ", url: "html/bbsp/dmz/dmz.asp", name: "FTP", url: "html/bbsp/ftp/ftp.asp", name: "LAN4 Port Mode", url: "html/bbsp/portmode/portmode.asp", name: "WAN", url: "html/bbsp/wan/wan.asp"`
 				if f.movedReserved {
 					menu += `, name: "DHCP Static IP Configuration", url: "html/bbsp/dhcpservercfg/dhcpstatic.asp"`
 				}
@@ -305,7 +333,23 @@ func (f *fakeRouter) handler() http.Handler {
 						if r.Form.Get("x.OldPassword") == "right" {
 							f.accountUser = r.Form.Get("x.UserName")
 						}
-					} else if r.Form.Get("x.Enable") != "" && strings.Contains(r.URL.Query().Get("x"), "WLANConfiguration") {
+					} else if strings.Contains(r.URL.Query().Get("x"), "Firewall") {
+					f.firewallOn = r.Form.Get("x.Enable")
+				} else if strings.Contains(r.URL.Query().Get("x"), "DMZ") {
+					f.dmzIP = r.Form.Get("x.DMZHostIPAddress")
+				} else if strings.Contains(r.URL.Query().Get("x"), "FTP") {
+					f.ftpOn = r.Form.Get("x.Enable")
+				} else if strings.Contains(r.URL.Query().Get("x"), "PortMode") {
+					f.portMode = r.Form.Get("x.PortMode")
+				} else if r.Form.Get("x.SSIDAdvertisementEnabled") != "" {
+					if r.Form.Get("x.SSIDAdvertisementEnabled") == "0" {
+						f.hiddenSSID = "1"
+					} else {
+						f.hiddenSSID = "0"
+					}
+				} else if strings.Contains(r.URL.Query().Get("x"), "WANIPConnection") {
+					f.wanEnable = r.Form.Get("x.Enable")
+				} else if r.Form.Get("x.Enable") != "" && strings.Contains(r.URL.Query().Get("x"), "WLANConfiguration") {
 						f.wlanOn = r.Form.Get("x.Enable")
 					} else if r.Form.Get("x.PrimaryDNS") != "" {
 						f.dnsPrimary = r.Form.Get("x.PrimaryDNS")
