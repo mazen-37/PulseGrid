@@ -23,7 +23,7 @@ import (
 // whole folder also packed every older interface left in the repository
 // into the program, growing it and keeping old wording inside the file.
 //
-//go:embed ui-dist/index.html ui-dist/assets/index-BItwHNXv.js ui-dist/assets/style-BwpHsE69.css
+//go:embed ui-dist/index.html ui-dist/assets/index-Db-Em4BD.js ui-dist/assets/style-DG1sSiHH.css
 var uiDist embed.FS
 
 //go:embed qrcode.min.js
