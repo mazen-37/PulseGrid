@@ -38,6 +38,8 @@ type fakeRouter struct {
 	portMode      string
 	hiddenSSID    string
 	wanEnable     string
+	dnsHosts      map[string]bool
+	useDNSHost    bool
 }
 
 func (f *fakeRouter) handler() http.Handler {
@@ -158,27 +160,58 @@ func (f *fakeRouter) handler() http.Handler {
 					`set.cgi?x=InternetGatewayDevice.X_HW_Security&RequestFile=html/bbsp/parentalcontrol/parentalcontrol.asp ` +
 					`x.Url x.Enable x.UrlFilterEnable x.UrlFilterType <option value="1">Blacklist</option><option value="0">Whitelist</option>`)
 			case "/html/bbsp/firewall/firewall.asp":
-			f.mu.Lock(); on := f.firewallOn; f.mu.Unlock()
-			if on == "" { on = "1" }
-			reply(`function stFirewall(domain,Enable) {} new stFirewall("InternetGatewayDevice.X_HW_Security.Firewall","` + on + `");`)
-		case "/html/bbsp/dmz/dmz.asp":
-			f.mu.Lock(); ip := f.dmzIP; f.mu.Unlock()
-			if ip == "" { ip = "192.168.100.50" }
-			reply(`function stDmz(domain,Enable,DMZHostIPAddress) {} new stDmz("InternetGatewayDevice.X_HW_Security.DMZ","1","` + ip + `");`)
-		case "/html/bbsp/ftp/ftp.asp":
-			f.mu.Lock(); on := f.ftpOn; f.mu.Unlock()
-			if on == "" { on = "0" }
-			reply(`function stFtp(domain,Enable) {} new stFtp("InternetGatewayDevice.X_HW_FTP","` + on + `");`)
-		case "/html/bbsp/portmode/portmode.asp":
-			f.mu.Lock(); mode := f.portMode; f.mu.Unlock()
-			if mode == "" { mode = "LAN" }
-			reply(`function stPortMode(domain,PortMode) {} new stPortMode("InternetGatewayDevice.LANDevice.1.X_HW_PortMode","` + mode + `");`)
-		case "/html/bbsp/qos/qos.asp":
+				f.mu.Lock()
+				on := f.firewallOn
+				f.mu.Unlock()
+				if on == "" {
+					on = "1"
+				}
+				reply(`function stFirewall(domain,Enable) {} new stFirewall("InternetGatewayDevice.X_HW_Security.Firewall","` + on + `");`)
+			case "/html/bbsp/dmz/dmz.asp":
+				f.mu.Lock()
+				ip := f.dmzIP
+				f.mu.Unlock()
+				if ip == "" {
+					ip = "192.168.100.50"
+				}
+				reply(`function stDmz(domain,Enable,DMZHostIPAddress) {} new stDmz("InternetGatewayDevice.X_HW_Security.DMZ","1","` + ip + `");`)
+			case "/html/bbsp/ftp/ftp.asp":
+				f.mu.Lock()
+				on := f.ftpOn
+				f.mu.Unlock()
+				if on == "" {
+					on = "0"
+				}
+				reply(`function stFtp(domain,Enable) {} new stFtp("InternetGatewayDevice.X_HW_FTP","` + on + `");`)
+			case "/html/bbsp/portmode/portmode.asp":
+				f.mu.Lock()
+				mode := f.portMode
+				f.mu.Unlock()
+				if mode == "" {
+					mode = "LAN"
+				}
+				reply(`function stPortMode(domain,PortMode) {} new stPortMode("InternetGatewayDevice.LANDevice.1.X_HW_PortMode","` + mode + `");`)
+			case "/html/bbsp/qos/qos.asp":
 				f.mu.Lock()
 				rules := strings.Join(f.qosMACs, " ")
 				f.mu.Unlock()
 				reply(`add.cgi?x=InternetGatewayDevice.X_HW_QoS.Classification&RequestFile=html/bbsp/qos/qos.asp ` +
 					`x.SourceMACAddress x.Queue x.DSCPRemarked x.RateLimit x.Enable ` + rules)
+			case "/html/bbsp/statichost/statichost.asp":
+				if !f.useDNSHost {
+					w.WriteHeader(404)
+					return
+				}
+				f.mu.Lock()
+				rows := []string{}
+				index := 1
+				for host := range f.dnsHosts {
+					rows = append(rows, fmt.Sprintf(`new stStaticHost("InternetGatewayDevice.X_HW_DNS.Host.%d","%s","0.0.0.0","1")`, index, host))
+					index++
+				}
+				f.mu.Unlock()
+				reply(`function stStaticHost(domain,HostName,IPAddress,Enable) {} ` + strings.Join(rows, "") +
+					` add.cgi?x=InternetGatewayDevice.X_HW_DNS.Host x.HostName x.IPAddress x.Enable`)
 			default:
 				w.WriteHeader(404)
 			}
@@ -269,6 +302,16 @@ func (f *fakeRouter) handler() http.Handler {
 						reply("")
 						return
 					}
+					if strings.Contains(r.URL.Query().Get("x"), "X_HW_DNS") {
+						f.mu.Lock()
+						if f.dnsHosts == nil {
+							f.dnsHosts = map[string]bool{}
+						}
+						f.dnsHosts[r.Form.Get("x.HostName")] = true
+						f.mu.Unlock()
+						reply("")
+						return
+					}
 					if strings.Contains(r.URL.Query().Get("x"), "MacFilter") {
 						f.mu.Lock()
 						f.blocked[r.Form.Get("x.SourceMACAddress")] = true
@@ -313,6 +356,13 @@ func (f *fakeRouter) handler() http.Handler {
 						reply("")
 						return
 					}
+					if strings.Contains(r.URL.Query().Get("x"), "X_HW_DNS") {
+						f.mu.Lock()
+						f.dnsHosts = map[string]bool{}
+						f.mu.Unlock()
+						reply("")
+						return
+					}
 					if strings.Contains(r.URL.Query().Get("x"), "PortMapping") {
 						f.mu.Lock()
 						f.forwards = nil
@@ -334,22 +384,22 @@ func (f *fakeRouter) handler() http.Handler {
 							f.accountUser = r.Form.Get("x.UserName")
 						}
 					} else if strings.Contains(r.URL.Query().Get("x"), "Firewall") {
-					f.firewallOn = r.Form.Get("x.Enable")
-				} else if strings.Contains(r.URL.Query().Get("x"), "DMZ") {
-					f.dmzIP = r.Form.Get("x.DMZHostIPAddress")
-				} else if strings.Contains(r.URL.Query().Get("x"), "FTP") {
-					f.ftpOn = r.Form.Get("x.Enable")
-				} else if strings.Contains(r.URL.Query().Get("x"), "PortMode") {
-					f.portMode = r.Form.Get("x.PortMode")
-				} else if r.Form.Get("x.SSIDAdvertisementEnabled") != "" {
-					if r.Form.Get("x.SSIDAdvertisementEnabled") == "0" {
-						f.hiddenSSID = "1"
-					} else {
-						f.hiddenSSID = "0"
-					}
-				} else if strings.Contains(r.URL.Query().Get("x"), "WANIPConnection") {
-					f.wanEnable = r.Form.Get("x.Enable")
-				} else if r.Form.Get("x.Enable") != "" && strings.Contains(r.URL.Query().Get("x"), "WLANConfiguration") {
+						f.firewallOn = r.Form.Get("x.Enable")
+					} else if strings.Contains(r.URL.Query().Get("x"), "DMZ") {
+						f.dmzIP = r.Form.Get("x.DMZHostIPAddress")
+					} else if strings.Contains(r.URL.Query().Get("x"), "FTP") {
+						f.ftpOn = r.Form.Get("x.Enable")
+					} else if strings.Contains(r.URL.Query().Get("x"), "PortMode") {
+						f.portMode = r.Form.Get("x.PortMode")
+					} else if r.Form.Get("x.SSIDAdvertisementEnabled") != "" {
+						if r.Form.Get("x.SSIDAdvertisementEnabled") == "0" {
+							f.hiddenSSID = "1"
+						} else {
+							f.hiddenSSID = "0"
+						}
+					} else if strings.Contains(r.URL.Query().Get("x"), "WANIPConnection") {
+						f.wanEnable = r.Form.Get("x.Enable")
+					} else if r.Form.Get("x.Enable") != "" && strings.Contains(r.URL.Query().Get("x"), "WLANConfiguration") {
 						f.wlanOn = r.Form.Get("x.Enable")
 					} else if r.Form.Get("x.PrimaryDNS") != "" {
 						f.dnsPrimary = r.Form.Get("x.PrimaryDNS")
@@ -1082,5 +1132,30 @@ func TestAppBlockThroughRouterPage(t *testing.T) {
 	}
 	if err := client.setAppBlock([]string{"example.com"}, true); err == nil {
 		t.Fatal("block without router page must fail plainly")
+	}
+}
+
+func TestAppBlockFallsBackToDNSHost(t *testing.T) {
+	fake, host := newFake(t)
+	fake.mu.Lock()
+	fake.noAppBlock = true
+	fake.useDNSHost = true
+	fake.mu.Unlock()
+	client := newRouterClient("admin", "right", host)
+	if err := client.login(); err != nil {
+		t.Fatal(err)
+	}
+	if method := client.appBlockMethod(); method != "dnshost" {
+		t.Fatalf("method = %s", method)
+	}
+	if err := client.setAppBlock([]string{"tiktok.com", "example.com"}, true); err != nil {
+		t.Fatal(err)
+	}
+	blocks, ok := client.appBlocks()
+	if !ok || len(blocks) != 2 {
+		t.Fatalf("dns host blocks not read back: %+v %v", blocks, ok)
+	}
+	if err := client.setAppBlock([]string{"tiktok.com"}, false); err != nil {
+		t.Fatal(err)
 	}
 }
